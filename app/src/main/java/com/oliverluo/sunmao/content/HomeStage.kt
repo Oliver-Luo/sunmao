@@ -43,8 +43,8 @@ private const val WIDGET_GAUGE_ID = "widget_desk_gauge"
 private const val WIDGET_RECEIPT_ID = "widget_receipt_strip"
 private const val WIDGET_CHIME_ID = "widget_wood_chime"
 
-private const val DOCK_W = 0.86f
-private const val DOCK_H = 0.116f
+private const val DOCK_W = 0.80f
+private const val DOCK_H = 0.070f
 private const val DRAWER_W = 0.88f
 private const val DRAWER_H = 0.43f
 private const val POSTER_WIDGET_W = 0.34f

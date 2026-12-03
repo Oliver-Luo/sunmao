@@ -46,15 +46,15 @@ object ApprenticeBlueprints {
     )
 
     val luBanRoadshowCards: List<BlueprintCardSpec> = listOf(
-        BlueprintCardSpec("lb_clock", CardCatalog.SRC_CLOCK, -0.62f, 0.20f, initialParam = 0.0),
-        BlueprintCardSpec("lb_noise_a", CardCatalog.XF_NOISE, -0.34f, 0.20f, initialParam = 0.0),
-        BlueprintCardSpec("lb_kal_a", CardCatalog.XF_KALEIDO, -0.06f, 0.20f, initialParam = 0.0),
-        BlueprintCardSpec("lb_dial", CardCatalog.SRC_DIAL, -0.62f, -0.10f, initialParam = 60.0),
-        BlueprintCardSpec("lb_scale", CardCatalog.XF_SCALE, -0.34f, -0.10f, initialParam = 1.5),
-        BlueprintCardSpec("lb_noise_b", CardCatalog.XF_NOISE, -0.06f, -0.10f, initialParam = 2.0),
-        BlueprintCardSpec("lb_blend", CardCatalog.XF_BLEND, 0.24f, 0.05f, initialParam = 0.0),
-        BlueprintCardSpec("lb_chime", CardCatalog.SINK_CHIME, -0.34f, 0.42f),
-        BlueprintCardSpec("lb_poster", CardCatalog.SINK_POSTER, 0.56f, 0.05f),
+        BlueprintCardSpec("lb_clock", CardCatalog.SRC_CLOCK, -0.48f, 0.18f, initialParam = 0.0),
+        BlueprintCardSpec("lb_noise_a", CardCatalog.XF_NOISE, -0.20f, 0.18f, initialParam = 0.0),
+        BlueprintCardSpec("lb_kal_a", CardCatalog.XF_KALEIDO, 0.08f, 0.18f, initialParam = 0.0),
+        BlueprintCardSpec("lb_dial", CardCatalog.SRC_DIAL, -0.48f, -0.10f, initialParam = 60.0),
+        BlueprintCardSpec("lb_scale", CardCatalog.XF_SCALE, -0.20f, -0.10f, initialParam = 1.5),
+        BlueprintCardSpec("lb_noise_b", CardCatalog.XF_NOISE, 0.08f, -0.10f, initialParam = 2.0),
+        BlueprintCardSpec("lb_blend", CardCatalog.XF_BLEND, 0.36f, 0.04f, initialParam = 0.0),
+        BlueprintCardSpec("lb_chime", CardCatalog.SINK_CHIME, -0.20f, 0.42f),
+        BlueprintCardSpec("lb_poster", CardCatalog.SINK_POSTER, 0.68f, 0.04f),
     )
 
     val luBanRoadshowEdges: List<BlueprintEdgeSpec> = listOf(
@@ -347,14 +347,14 @@ object ApprenticeBlueprints {
             hintZh = "嵌入「叠图」汇合翡翠万花筒与年轮纹理，点亮壁画并可收拢为鲁班锁",
             taughtCardId = CardCatalog.XF_BLEND,
             starterCards = listOf(
-                BlueprintCardSpec("lb_clock", CardCatalog.SRC_CLOCK, -0.62f, 0.20f, initialParam = 0.0),
-                BlueprintCardSpec("lb_noise_a", CardCatalog.XF_NOISE, -0.34f, 0.20f, initialParam = 0.0),
-                BlueprintCardSpec("lb_kal_a", CardCatalog.XF_KALEIDO, -0.06f, 0.20f, initialParam = 0.0),
-                BlueprintCardSpec("lb_dial", CardCatalog.SRC_DIAL, -0.62f, -0.10f, initialParam = 60.0),
-                BlueprintCardSpec("lb_scale", CardCatalog.XF_SCALE, -0.34f, -0.10f, initialParam = 1.5),
-                BlueprintCardSpec("lb_noise_b", CardCatalog.XF_NOISE, -0.06f, -0.10f, initialParam = 2.0),
-                BlueprintCardSpec("lb_chime", CardCatalog.SINK_CHIME, -0.34f, 0.42f),
-                BlueprintCardSpec("lb_poster", CardCatalog.SINK_POSTER, 0.56f, 0.05f),
+                BlueprintCardSpec("lb_clock", CardCatalog.SRC_CLOCK, -0.48f, 0.18f, initialParam = 0.0),
+                BlueprintCardSpec("lb_noise_a", CardCatalog.XF_NOISE, -0.20f, 0.18f, initialParam = 0.0),
+                BlueprintCardSpec("lb_kal_a", CardCatalog.XF_KALEIDO, 0.08f, 0.18f, initialParam = 0.0),
+                BlueprintCardSpec("lb_dial", CardCatalog.SRC_DIAL, -0.48f, -0.10f, initialParam = 60.0),
+                BlueprintCardSpec("lb_scale", CardCatalog.XF_SCALE, -0.20f, -0.10f, initialParam = 1.5),
+                BlueprintCardSpec("lb_noise_b", CardCatalog.XF_NOISE, 0.08f, -0.10f, initialParam = 2.0),
+                BlueprintCardSpec("lb_chime", CardCatalog.SINK_CHIME, -0.20f, 0.42f),
+                BlueprintCardSpec("lb_poster", CardCatalog.SINK_POSTER, 0.68f, 0.04f),
             ),
             starterEdges = listOf(
                 BlueprintEdgeSpec("lb_clock", "lb_noise_a", 0),
@@ -366,8 +366,8 @@ object ApprenticeBlueprints {
             ghost = GhostTargetSpec(
                 instanceId = "lb_blend",
                 definitionId = CardCatalog.XF_BLEND,
-                boardX = 0.24f,
-                boardY = 0.05f,
+                boardX = 0.36f,
+                boardY = 0.04f,
                 requiredEdges = listOf(
                     BlueprintEdgeSpec("lb_kal_a", "lb_blend", 0),
                     BlueprintEdgeSpec("lb_noise_b", "lb_blend", 1),

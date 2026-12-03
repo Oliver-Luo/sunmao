@@ -11,6 +11,7 @@ import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.ModelEntity
 import com.pico.spatial.core.ecs.TransformComponent
+import com.pico.spatial.core.ecs.resource.BlendingMode
 import com.pico.spatial.core.ecs.resource.MeshResource
 import com.pico.spatial.core.ecs.resource.PhysicallyBasedMaterial
 import com.pico.spatial.core.ecs.resource.UnlitMaterial
@@ -28,6 +29,9 @@ const val MAX_CARD_SLOTS: Int = 12
 const val CONDUIT_POOL_CAPACITY: Int = 16
 const val PULSE_BEAD_POOL_CAPACITY: Int = 16
 const val TWO_INPUT_SLOT_OFFSET_Y: Float = 0.048f
+const val LUBAN_HERO_SCALE: Float = 2.6f
+private const val LUBAN_ARC_SEGMENTS: Int = 10
+private const val LUBAN_ARC_PULSES: Int = 4
 
 /**
  * Zero-allocation 3D spatial joinery, DAG wire conduits, and palm-sized Lu Ban Lock renderer.
@@ -60,6 +64,7 @@ class SunMao3DScene(
 
     private class LuBanBurrRig(
         val root: Entity,
+        val shadowRoot: Entity,
         val xPairA: Entity,
         val xPairB: Entity,
         val yPairA: Entity,
@@ -74,7 +79,6 @@ class SunMao3DScene(
     private var conduitPool: EntityPool? = null
     private var pulseBeadPool: EntityPool? = null
     private var luBanRig: LuBanBurrRig? = null
-    private var luBanTetherEntity: Entity? = null
 
     // Shared runtime-swapped luminous materials; closed in dispose()
     private val activeTypeMaterials = HashMap<PortType, UnlitMaterial>()
@@ -377,35 +381,46 @@ class SunMao3DScene(
             )
         }
 
-        // ---- Palm-Sized 3D Interlocking Lu Ban Lock (6 Classical Burr Bars, pre-allocated!) ----
-        val burrBarX = MeshResource.createBox(Vector3(0.128f, 0.024f, 0.024f), cornerRadius = 0.003f)
-        val burrBarY = MeshResource.createBox(Vector3(0.024f, 0.128f, 0.024f), cornerRadius = 0.003f)
-        val burrBarZ = MeshResource.createBox(Vector3(0.024f, 0.024f, 0.128f), cornerRadius = 0.003f)
-        val burrInlayX = MeshResource.createBox(Vector3(0.132f, 0.008f, 0.026f), cornerRadius = 0.001f)
-        val burrInlayY = MeshResource.createBox(Vector3(0.008f, 0.132f, 0.026f), cornerRadius = 0.001f)
-        val burrInlayZ = MeshResource.createBox(Vector3(0.026f, 0.008f, 0.132f), cornerRadius = 0.001f)
-        val lockHeartMesh = MeshResource.createBox(Vector3(0.044f, 0.044f, 0.044f), cornerRadius = 0.006f)
+        // ---- Hero-Scale 3D Interlocking Lu Ban Lock (6 Carved Walnut/Cedar/Pearwood Burr Bars + Tenon End-Caps + Contact Shadow) ----
+        val burrBarX = MeshResource.createBox(Vector3(0.132f, 0.025f, 0.025f), cornerRadius = 0.003f)
+        val burrBarY = MeshResource.createBox(Vector3(0.025f, 0.132f, 0.025f), cornerRadius = 0.003f)
+        val burrBarZ = MeshResource.createBox(Vector3(0.025f, 0.025f, 0.132f), cornerRadius = 0.003f)
+        val burrInlayX = MeshResource.createBox(Vector3(0.136f, 0.007f, 0.027f), cornerRadius = 0.001f)
+        val burrInlayY = MeshResource.createBox(Vector3(0.007f, 0.136f, 0.027f), cornerRadius = 0.001f)
+        val burrInlayZ = MeshResource.createBox(Vector3(0.027f, 0.007f, 0.136f), cornerRadius = 0.001f)
+        val endCapX = MeshResource.createBox(Vector3(0.009f, 0.020f, 0.020f), cornerRadius = 0.002f)
+        val endCapY = MeshResource.createBox(Vector3(0.020f, 0.009f, 0.020f), cornerRadius = 0.002f)
+        val endCapZ = MeshResource.createBox(Vector3(0.020f, 0.020f, 0.009f), cornerRadius = 0.002f)
+        val lockHeartMesh = MeshResource.createBox(Vector3(0.048f, 0.048f, 0.048f), cornerRadius = 0.007f)
+        val shadowOuterMesh = MeshResource.createCylinder(height = 0.003f, radius = 0.21f)
+        val shadowInnerMesh = MeshResource.createCylinder(height = 0.004f, radius = 0.13f)
 
         val rosewoodMat = PhysicallyBasedMaterial.create().apply {
-            setBaseColor(Color4(0.42f, 0.22f, 0.12f, 1.0f))
-            setEmissiveColor(Color4(0.14f, 0.07f, 0.03f, 1.0f))
-            setRoughness(0.36f)
-            setMetallic(0.15f)
+            setBaseColor(Color4(0.48f, 0.25f, 0.13f, 1.0f))
+            setEmissiveColor(Color4(0.16f, 0.08f, 0.03f, 1.0f))
+            setRoughness(0.32f)
+            setMetallic(0.16f)
         }
         val cedarMat = PhysicallyBasedMaterial.create().apply {
-            setBaseColor(Color4(0.58f, 0.38f, 0.22f, 1.0f))
-            setEmissiveColor(Color4(0.14f, 0.10f, 0.05f, 1.0f))
-            setRoughness(0.34f)
-            setMetallic(0.12f)
+            setBaseColor(Color4(0.66f, 0.43f, 0.24f, 1.0f))
+            setEmissiveColor(Color4(0.18f, 0.12f, 0.05f, 1.0f))
+            setRoughness(0.30f)
+            setMetallic(0.14f)
         }
         val pearwoodMat = PhysicallyBasedMaterial.create().apply {
-            setBaseColor(Color4(0.28f, 0.19f, 0.26f, 1.0f))
-            setEmissiveColor(Color4(0.12f, 0.08f, 0.16f, 1.0f))
-            setRoughness(0.30f)
-            setMetallic(0.22f)
+            setBaseColor(Color4(0.33f, 0.21f, 0.30f, 1.0f))
+            setEmissiveColor(Color4(0.16f, 0.10f, 0.20f, 1.0f))
+            setRoughness(0.28f)
+            setMetallic(0.24f)
         }
         val heartMat = UnlitMaterial.create().apply {
-            setBaseColor(Color4(0.68f, 0.56f, 1.0f, 1.0f))
+            setBaseColor(Color4(0.76f, 0.62f, 1.0f, 1.0f))
+        }
+        val shadowOuterMat = UnlitMaterial.create(BlendingMode.TRANSPARENT).apply {
+            setBaseColor(Color4(0.02f, 0.025f, 0.035f, 0.38f))
+        }
+        val shadowInnerMat = UnlitMaterial.create(BlendingMode.TRANSPARENT).apply {
+            setBaseColor(Color4(0.01f, 0.015f, 0.022f, 0.62f))
         }
 
         val luBanRoot = Entity().apply {
@@ -413,30 +428,55 @@ class SunMao3DScene(
             components.set(AccessibilityComponent("鲁班锁", "八卡实时折叠木榫块"))
             enabled = false
         }
-        val xA = Entity().apply {
+        val luBanShadow = Entity().apply {
+            setName("LuBanContactShadow")
+            enabled = false
+            addChild(ModelEntity(shadowOuterMesh, shadowOuterMat))
+            addChild(ModelEntity(shadowInnerMesh, shadowInnerMat).apply {
+                components.get<TransformComponent>()?.position = Vector3(0f, 0.001f, 0f)
+            })
+        }
+        val goldCapMat = pbrMats.getValue(PortType.TABLE)
+        val cyanCapMat = pbrMats.getValue(PortType.NUMBER)
+        val amethystCapMat = pbrMats.getValue(PortType.IMAGE)
+
+        fun buildBurrX(): Entity = Entity().apply {
             addChild(ModelEntity(burrBarX, rosewoodMat))
             addChild(ModelEntity(burrInlayX, coreGlowMats.getValue(PortType.TABLE)))
+            addChild(ModelEntity(endCapX, goldCapMat).apply {
+                components.get<TransformComponent>()?.position = Vector3(0.068f, 0f, 0f)
+            })
+            addChild(ModelEntity(endCapX, goldCapMat).apply {
+                components.get<TransformComponent>()?.position = Vector3(-0.068f, 0f, 0f)
+            })
         }
-        val xB = Entity().apply {
-            addChild(ModelEntity(burrBarX, rosewoodMat))
-            addChild(ModelEntity(burrInlayX, coreGlowMats.getValue(PortType.TABLE)))
-        }
-        val yA = Entity().apply {
+        fun buildBurrY(): Entity = Entity().apply {
             addChild(ModelEntity(burrBarY, cedarMat))
             addChild(ModelEntity(burrInlayY, coreGlowMats.getValue(PortType.NUMBER)))
+            addChild(ModelEntity(endCapY, cyanCapMat).apply {
+                components.get<TransformComponent>()?.position = Vector3(0f, 0.068f, 0f)
+            })
+            addChild(ModelEntity(endCapY, cyanCapMat).apply {
+                components.get<TransformComponent>()?.position = Vector3(0f, -0.068f, 0f)
+            })
         }
-        val yB = Entity().apply {
-            addChild(ModelEntity(burrBarY, cedarMat))
-            addChild(ModelEntity(burrInlayY, coreGlowMats.getValue(PortType.NUMBER)))
-        }
-        val zA = Entity().apply {
+        fun buildBurrZ(): Entity = Entity().apply {
             addChild(ModelEntity(burrBarZ, pearwoodMat))
             addChild(ModelEntity(burrInlayZ, coreGlowMats.getValue(PortType.IMAGE)))
+            addChild(ModelEntity(endCapZ, amethystCapMat).apply {
+                components.get<TransformComponent>()?.position = Vector3(0f, 0f, 0.068f)
+            })
+            addChild(ModelEntity(endCapZ, amethystCapMat).apply {
+                components.get<TransformComponent>()?.position = Vector3(0f, 0f, -0.068f)
+            })
         }
-        val zB = Entity().apply {
-            addChild(ModelEntity(burrBarZ, pearwoodMat))
-            addChild(ModelEntity(burrInlayZ, coreGlowMats.getValue(PortType.IMAGE)))
-        }
+
+        val xA = buildBurrX()
+        val xB = buildBurrX()
+        val yA = buildBurrY()
+        val yB = buildBurrY()
+        val zA = buildBurrZ()
+        val zB = buildBurrZ()
         val heart = ModelEntity(lockHeartMesh, heartMat)
         luBanRoot.addChild(xA)
         luBanRoot.addChild(xB)
@@ -446,7 +486,8 @@ class SunMao3DScene(
         luBanRoot.addChild(zB)
         luBanRoot.addChild(heart)
         root.addChild(luBanRoot)
-        luBanRig = LuBanBurrRig(luBanRoot, xA, xB, yA, yB, zA, zB, heart)
+        root.addChild(luBanShadow)
+        luBanRig = LuBanBurrRig(luBanRoot, luBanShadow, xA, xB, yA, yB, zA, zB, heart)
 
         // Release static meshes & PBR materials
         tableFlangeMesh.close()
@@ -471,13 +512,20 @@ class SunMao3DScene(
         burrInlayX.close()
         burrInlayY.close()
         burrInlayZ.close()
+        endCapX.close()
+        endCapY.close()
+        endCapZ.close()
         lockHeartMesh.close()
+        shadowOuterMesh.close()
+        shadowInnerMesh.close()
         obsidianRecessMat.close()
         crimsonMat.close()
         rosewoodMat.close()
         cedarMat.close()
         pearwoodMat.close()
         heartMat.close()
+        shadowOuterMat.close()
+        shadowInnerMat.close()
         pbrMats.values.forEach { it.close() }
         coreGlowMats.values.forEach { it.close() }
 
@@ -497,21 +545,15 @@ class SunMao3DScene(
         }
         val defaultMat = activeTypeMaterials.getValue(PortType.NUMBER)
 
-        // Pooled 3D Conduit Bars (unit length 1m along X, scaled per edge)
+        // Pooled 3D Conduit Bars (unit length 1m along X, reused for DAG wires & curved Lu Ban Lock arc)
         val conduitMesh = MeshResource.createBox(Vector3(1.0f, 0.008f, 0.008f), cornerRadius = 0.003f)
         conduitPool = EntityPool("DagConduits", CONDUIT_POOL_CAPACITY, root) { idx ->
             ModelEntity(conduitMesh, defaultMat).apply { setName("DagConduit_$idx") }
         }
-        // Dedicated tether beam connecting folded Lu Ban Lock to live Wall Poster
-        luBanTetherEntity = ModelEntity(conduitMesh, activeTypeMaterials.getValue(PortType.IMAGE)).apply {
-            setName("LuBanWallTether")
-            enabled = false
-        }
-        root.addChild(luBanTetherEntity!!)
         conduitMesh.close()
 
-        // Pooled Single Directional Light-Bead Pulses (1 clean bead per active wire — zero confetti)
-        val beadMesh = MeshResource.createSphere(0.013f)
+        // Pooled Luminous Light-Bead Pulses (reused for DAG pulses & curved Lu Ban Lock energy stream)
+        val beadMesh = MeshResource.createSphere(0.014f)
         pulseBeadPool = EntityPool("DagPulseBeads", PULSE_BEAD_POOL_CAPACITY, root) { idx ->
             ModelEntity(beadMesh, defaultMat).apply { setName("DagPulseBead_$idx") }
         }
@@ -656,18 +698,24 @@ class SunMao3DScene(
             }
         }
 
-        // 2. Animate Palm-Sized 3D Interlocking Lu Ban Lock
+        // 2. Animate Hero-Scale 2.6x 3D Interlocking Lu Ban Lock + Grounding Contact Shadow
         val lbr = luBanRig
         if (lbr != null) {
             lbr.root.enabled = luBanVisible
+            lbr.shadowRoot.enabled = luBanVisible
             if (luBanVisible) {
                 val t = luBanFoldProgress.coerceIn(0f, 1f)
-                val spread = 0.013f + (1f - t) * 0.032f
+                val spread = 0.014f + (1f - t) * 0.034f
+                val heroScale = 0.50f + (LUBAN_HERO_SCALE - 0.50f) * t
                 lbr.root.components.get<TransformComponent>()?.apply {
                     position = luBanWorldPos
-                    eulerAngles = EulerAngles(18f, elapsedTime * 22f, 10f)
-                    val s = 0.35f + 0.65f * t
-                    scaleVector = Vector3(s, s, s)
+                    eulerAngles = EulerAngles(16f, 28f + elapsedTime * 16f, 8f)
+                    scaleVector = Vector3(heroScale, heroScale, heroScale)
+                }
+                lbr.shadowRoot.components.get<TransformComponent>()?.apply {
+                    position = Vector3(luBanWorldPos.x, luBanWorldPos.y - 0.185f * (heroScale / LUBAN_HERO_SCALE), luBanWorldPos.z)
+                    val sh = 0.45f + 0.55f * t
+                    scaleVector = Vector3(sh, 1f, sh)
                 }
                 lbr.xPairA.components.get<TransformComponent>()?.position = Vector3(0f, spread, spread)
                 lbr.xPairB.components.get<TransformComponent>()?.position = Vector3(0f, -spread, -spread)
@@ -675,46 +723,40 @@ class SunMao3DScene(
                 lbr.yPairB.components.get<TransformComponent>()?.position = Vector3(-spread, 0f, spread)
                 lbr.zPairA.components.get<TransformComponent>()?.position = Vector3(-spread, spread, 0f)
                 lbr.zPairB.components.get<TransformComponent>()?.position = Vector3(spread, -spread, 0f)
-                val hs = 0.88f + 0.35f * lockHeartPulse + 0.08f * sin(elapsedTime * 4f)
+                val hs = 0.90f + 0.38f * lockHeartPulse + 0.08f * sin(elapsedTime * 4f)
                 lbr.heartCore.components.get<TransformComponent>()?.scaleVector = Vector3(hs, hs, hs)
             }
         }
 
-        // Tether beam from collapsed Lu Ban Lock directly to live Wall Poster
-        val tether = luBanTetherEntity
-        if (tether != null) {
-            if (luBanVisible && luBanFoldProgress > 0.65f && wallPosterWorldPos != null) {
-                tether.enabled = true
-                orientBeam(tether, luBanWorldPos, wallPosterWorldPos, thickness = 0.006f)
-            } else {
-                tether.enabled = false
-            }
-        }
-
-        // 3. Position Pooled 3D Conduit Wires & Single Directional Pulse Beads for visible DAG edges
+        // 3. Position Pooled 3D Conduit Wires & Pulse Beads
+        // Reuses pre-allocated conduit/bead pools for EITHER visible DAG wires OR the graceful curved Lu Ban Lock energy arc!
         val cPool = conduitPool ?: return
         val bPool = pulseBeadPool ?: return
 
-        // Count visible edges (both endpoints visible)
-        var visibleCount = 0
+        val showCurvedArc = luBanVisible && luBanFoldProgress > 0.65f && wallPosterWorldPos != null
+
+        var visibleEdges = 0
         for (edge in edges) {
             val fs = cardIdToSlot[edge.fromId] ?: continue
             val ts = cardIdToSlot[edge.toId] ?: continue
-            if (!hiddenSlotMask[fs] && !hiddenSlotMask[ts]) visibleCount++
+            if (!hiddenSlotMask[fs] && !hiddenSlotMask[ts]) visibleEdges++
         }
-        val desired = visibleCount.coerceAtMost(CONDUIT_POOL_CAPACITY)
+        val desiredConduits = (visibleEdges + if (showCurvedArc) LUBAN_ARC_SEGMENTS else 0)
+            .coerceAtMost(CONDUIT_POOL_CAPACITY)
+        val desiredBeads = (visibleEdges + if (showCurvedArc) LUBAN_ARC_PULSES else 0)
+            .coerceAtMost(PULSE_BEAD_POOL_CAPACITY)
 
-        while (activeConduits.size > desired) {
+        while (activeConduits.size > desiredConduits) {
             cPool.release(activeConduits.removeAt(activeConduits.lastIndex))
         }
-        while (activeConduits.size < desired) {
+        while (activeConduits.size < desiredConduits) {
             val e = cPool.acquire() ?: break
             activeConduits.add(e)
         }
-        while (activePulseBeads.size > desired) {
+        while (activePulseBeads.size > desiredBeads) {
             bPool.release(activePulseBeads.removeAt(activePulseBeads.lastIndex))
         }
-        while (activePulseBeads.size < desired) {
+        while (activePulseBeads.size < desiredBeads) {
             val e = bPool.acquire() ?: break
             activePulseBeads.add(e)
         }
@@ -734,9 +776,10 @@ class SunMao3DScene(
             )
         }
 
-        var cursor = 0
+        var conduitCursor = 0
+        var beadCursor = 0
         for (edge in edges) {
-            if (cursor >= activeConduits.size || cursor >= activePulseBeads.size) break
+            if (conduitCursor >= activeConduits.size || beadCursor >= activePulseBeads.size) break
             val fs = cardIdToSlot[edge.fromId] ?: continue
             val ts = cardIdToSlot[edge.toId] ?: continue
             if (hiddenSlotMask[fs] || hiddenSlotMask[ts]) continue
@@ -768,7 +811,7 @@ class SunMao3DScene(
             )
 
             val mat = activeTypeMaterials[edge.portType] ?: activeTypeMaterials.getValue(PortType.NUMBER)
-            val conduit = activeConduits[cursor]
+            val conduit = activeConduits[conduitCursor]
             conduit.components.get<ModelComponent>()?.materials?.set(0, mat)
             orientBeam(
                 conduit,
@@ -777,9 +820,8 @@ class SunMao3DScene(
                 thickness = 0.008f,
             )
 
-            // Single directional glowing pulse bead gliding along the conduit
-            val bead = activePulseBeads[cursor]
-            val t = (pulsePhase + cursor * 0.17f) % 1f
+            val bead = activePulseBeads[beadCursor]
+            val t = (pulsePhase + beadCursor * 0.17f) % 1f
             val bx = startPt.x + (endPt.x - startPt.x) * t
             val by = startPt.y + (endPt.y - startPt.y) * t
             val bz = startPt.z + (endPt.z - startPt.z) * t + 0.006f + sin(t * PI).toFloat() * 0.008f
@@ -789,8 +831,60 @@ class SunMao3DScene(
                 position = Vector3(bx, by, bz)
                 scaleVector = Vector3(bs, bs, bs)
             }
-            cursor++
+            conduitCursor++
+            beadCursor++
         }
+
+        // Graceful curved multi-segment 3D arc carrying 4 glowing Amethyst/Gold energy pulses from Lu Ban Lock to Wall Poster
+        if (showCurvedArc) {
+            val targetWall = requireNotNull(wallPosterWorldPos)
+            val arcStart = Vector3(luBanWorldPos.x + 0.12f, luBanWorldPos.y + 0.14f, luBanWorldPos.z + 0.02f)
+            val arcEnd = Vector3(targetWall.x - 0.22f, targetWall.y - 0.02f, targetWall.z + 0.02f)
+            val arcCtrl = Vector3(
+                (arcStart.x + arcEnd.x) * 0.5f - 0.04f,
+                maxOf(arcStart.y, arcEnd.y) + 0.24f,
+                (arcStart.z + arcEnd.z) * 0.5f + 0.14f,
+            )
+            val amethystMat = activeTypeMaterials.getValue(PortType.IMAGE)
+            val goldMat = activeTypeMaterials.getValue(PortType.TABLE)
+
+            var prev = arcStart
+            for (seg in 1..LUBAN_ARC_SEGMENTS) {
+                if (conduitCursor >= activeConduits.size) break
+                val u = seg.toFloat() / LUBAN_ARC_SEGMENTS.toFloat()
+                val next = evalQuadBezier(arcStart, arcCtrl, arcEnd, u)
+                val segEntity = activeConduits[conduitCursor++]
+                segEntity.components.get<ModelComponent>()?.materials?.set(0, if (seg % 3 == 0) goldMat else amethystMat)
+                val taperedThickness = 0.0055f + 0.0035f * sin(u * PI).toFloat()
+                orientBeam(segEntity, prev, next, thickness = taperedThickness)
+                prev = next
+            }
+
+            for (p in 0 until LUBAN_ARC_PULSES) {
+                if (beadCursor >= activePulseBeads.size) break
+                val u = (pulsePhase * 0.85f + p.toFloat() / LUBAN_ARC_PULSES.toFloat()) % 1f
+                val pt = evalQuadBezier(arcStart, arcCtrl, arcEnd, u)
+                val bead = activePulseBeads[beadCursor++]
+                bead.components.get<ModelComponent>()?.materials?.set(0, if (p % 2 == 0) amethystMat else goldMat)
+                val bs = 0.95f + 0.65f * sin(u * PI).toFloat()
+                bead.components.get<TransformComponent>()?.apply {
+                    position = Vector3(pt.x, pt.y, pt.z + 0.005f)
+                    scaleVector = Vector3(bs, bs, bs)
+                }
+            }
+        }
+    }
+
+    private fun evalQuadBezier(p0: Vector3, ctrl: Vector3, p1: Vector3, t: Float): Vector3 {
+        val inv = 1f - t
+        val a = inv * inv
+        val b = 2f * inv * t
+        val c = t * t
+        return Vector3(
+            a * p0.x + b * ctrl.x + c * p1.x,
+            a * p0.y + b * ctrl.y + c * p1.y,
+            a * p0.z + b * ctrl.z + c * p1.z,
+        )
     }
 
     private fun orientBeam(entity: Entity, p0: Vector3, p1: Vector3, thickness: Float) {
@@ -816,7 +910,6 @@ class SunMao3DScene(
         pulseBeadPool?.destroyAll()
         pulseBeadPool = null
         luBanRig = null
-        luBanTetherEntity = null
         rootEntity?.destroy(true)
         rootEntity = null
         for (i in 0 until MAX_CARD_SLOTS) slotConnectors[i] = null

@@ -174,10 +174,10 @@ class SunMaoController {
 
     // Default non-overlapping Room Widget poses (offset clearly away from workbench chain!)
     private val widgetPoses = linkedMapOf(
-        WIDGET_POSTER to SavedWidgetPose(WIDGET_POSTER, x = 0.64f, y = 1.82f, z = -1.46f, pitchDeg = 0f, scale = 1.32f, visible = false),
+        WIDGET_POSTER to SavedWidgetPose(WIDGET_POSTER, x = 0.68f, y = 1.84f, z = -1.46f, pitchDeg = 0f, scale = 1.32f, visible = false),
         WIDGET_GAUGE to SavedWidgetPose(WIDGET_GAUGE, x = -0.60f, y = 1.24f, z = -1.00f, pitchDeg = -18f, scale = 1.0f, visible = false),
         WIDGET_RECEIPT to SavedWidgetPose(WIDGET_RECEIPT, x = 0.60f, y = 1.26f, z = -1.02f, pitchDeg = -12f, scale = 1.0f, visible = false),
-        WIDGET_CHIME to SavedWidgetPose(WIDGET_CHIME, x = -0.80f, y = 1.98f, z = -1.42f, pitchDeg = 0f, scale = 1.0f, visible = false),
+        WIDGET_CHIME to SavedWidgetPose(WIDGET_CHIME, x = -0.78f, y = 1.96f, z = -1.42f, pitchDeg = 0f, scale = 1.0f, visible = false),
     )
 
     // Apprentice Blueprint & Tool-Chest progression
@@ -188,12 +188,12 @@ class SunMaoController {
     private var drawerOpen: Boolean = false
     private var freeWorkbenchMode: Boolean = false
 
-    // Lu Ban Lock smooth knock-by-knock animation state
+    // Lu Ban Lock smooth knock-by-knock animation state (seated center-left on shelf at y=1.38m, z=-1.30m)
     private var luBanFoldProgress: Float = 0f
     private var luBanFoldTarget: Float = 0f
     private var luBanMemberIds: List<String> = emptyList()
     private var luBanKnocksPlayed: Int = 0
-    private var luBanShelfWorldPos: Vector3 = Vector3(-0.56f, 1.40f, -1.04f)
+    private var luBanShelfWorldPos: Vector3 = Vector3(-0.34f, 1.38f, -1.30f)
 
     // Live clock/timer tick accumulator (runs at 2Hz for organic marimba + live wall poster)
     private var liveTickAccum: Float = 0f
@@ -400,7 +400,7 @@ class SunMaoController {
             val lock = graph.luBanLock
             if (lock != null && lock.isCollapsed) {
                 luBanMemberIds = lock.memberNodeIds
-                luBanShelfWorldPos = Vector3(lock.shelfX, board.centerY + lock.shelfY, -1.04f)
+                luBanShelfWorldPos = Vector3(lock.shelfX, board.centerY + lock.shelfY, -1.30f)
                 luBanFoldProgress = 1f
                 luBanFoldTarget = 1f
                 luBanKnocksPlayed = luBanMemberIds.size
@@ -646,13 +646,13 @@ class SunMaoController {
         val ok = graph.collapseToLuBanLock(
             memberNodeIds = candidates,
             name = "八卡鲁班锁",
-            shelfX = -0.56f,
-            shelfY = -0.10f,
+            shelfX = -0.34f,
+            shelfY = -0.12f,
         )
         if (!ok) return
 
         luBanMemberIds = candidates
-        luBanShelfWorldPos = Vector3(-0.56f, board.centerY - 0.10f, -1.04f)
+        luBanShelfWorldPos = Vector3(-0.34f, board.centerY - 0.12f, -1.30f)
         luBanFoldTarget = 1f
         luBanKnocksPlayed = 0
         setDrawerOpen(false)

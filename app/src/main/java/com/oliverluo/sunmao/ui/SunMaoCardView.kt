@@ -26,8 +26,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -61,10 +64,19 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
+private val CarvedWalnutFrameBrush = Brush.linearGradient(
+    colors = listOf(
+        Color(0xFFC88E4B), // warm burnished amber-walnut highlight
+        Color(0xFF7B4A27), // rich rosewood walnut
+        Color(0xFF4C2B17), // deep aged walnut shadow
+        Color(0xFFB57B3C), // subtle lower brass-wood glint
+    ),
+)
+private val MiterJoineryGold = Color(0xFFD99E4E)
+
 /**
- * Smoked-obsidian spatial card UI (68% obsidian scrim, all text >= 14sp, >= 4.5:1 contrast).
- * Supports live user-editable sources (Dial, Clock, Pomodoro Timer, 5-Row Editable Table),
- * 2-input DAG merge port labels, strikethrough Filter diffs, and real-time 64x64 imagery.
+ * Smoked-obsidian spatial card UI with authentic carved walnut/amber wood-joinery frame &
+ * mitered corner mortise trim (68% obsidian scrim, all text >= 14sp, >= 4.5:1 contrast).
  */
 @Composable
 fun SunMaoCardView(
@@ -86,9 +98,55 @@ fun SunMaoCardView(
 
     PicoTheme {
         GlassPanelFrame(
-            cornerRadius = 26.dp,
+            cornerRadius = 24.dp,
             scrimAlpha = 0.68f,
             highlightAccent = if (state.isStale) SpatialGlassPalette.CrimsonAlert else null,
+            modifier = Modifier.drawWithContent {
+                drawContent()
+                val cr = CornerRadius(24.dp.toPx(), 24.dp.toPx())
+                val frameW = 3.dp.toPx()
+                // Warm carved walnut-and-amber outer wood frame rendered cleanly above glass rim
+                drawRoundRect(
+                    brush = CarvedWalnutFrameBrush,
+                    topLeft = Offset(frameW * 0.5f, frameW * 0.5f),
+                    size = Size(size.width - frameW, size.height - frameW),
+                    cornerRadius = cr,
+                    style = Stroke(width = frameW),
+                )
+                // Inset walnut rail & 4 crisp mitered L-shaped corner joinery accents
+                val inset = 7.dp.toPx()
+                val arm = 18.dp.toPx()
+                val strokeW = 2.2.dp.toPx()
+                val cornerAlpha = if (state.isStale) 0.28f else 0.84f
+                val miterColor = MiterJoineryGold.copy(alpha = cornerAlpha)
+                val innerRailColor = Color(0xFF8C562E).copy(alpha = if (state.isStale) 0.18f else 0.48f)
+
+                drawRoundRect(
+                    color = innerRailColor,
+                    topLeft = Offset(inset, inset),
+                    size = Size(size.width - inset * 2f, size.height - inset * 2f),
+                    cornerRadius = CornerRadius(17.dp.toPx(), 17.dp.toPx()),
+                    style = Stroke(width = 1.dp.toPx()),
+                )
+
+                val l = inset + 2f
+                val t = inset + 2f
+                val r = size.width - inset - 2f
+                val b = size.height - inset - 2f
+
+                // Top-left mitered wood joint
+                drawLine(miterColor, Offset(l, t + arm), Offset(l, t), strokeW, StrokeCap.Round)
+                drawLine(miterColor, Offset(l, t), Offset(l + arm, t), strokeW, StrokeCap.Round)
+                // Top-right mitered wood joint
+                drawLine(miterColor, Offset(r - arm, t), Offset(r, t), strokeW, StrokeCap.Round)
+                drawLine(miterColor, Offset(r, t), Offset(r, t + arm), strokeW, StrokeCap.Round)
+                // Bottom-left mitered wood joint
+                drawLine(miterColor, Offset(l, b - arm), Offset(l, b), strokeW, StrokeCap.Round)
+                drawLine(miterColor, Offset(l, b), Offset(l + arm, b), strokeW, StrokeCap.Round)
+                // Bottom-right mitered wood joint
+                drawLine(miterColor, Offset(r - arm, b), Offset(r, b), strokeW, StrokeCap.Round)
+                drawLine(miterColor, Offset(r, b), Offset(r, b - arm), strokeW, StrokeCap.Round)
+            },
         ) {
             Column(
                 modifier = Modifier
@@ -97,13 +155,18 @@ fun SunMaoCardView(
                     .padding(start = 16.dp, end = 22.dp, top = 12.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                // Top grab bar (>= 6x3cm hit area)
+                // Top grab bar (>= 6x3cm hit area) with warm carved walnut header tint
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(42.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color.White.copy(alpha = 0.10f))
+                        .background(Color(0xFF5A371E).copy(alpha = 0.42f))
+                        .border(
+                            width = 1.dp,
+                            color = MiterJoineryGold.copy(alpha = 0.34f),
+                            shape = RoundedCornerShape(12.dp),
+                        )
                         .pointerInput(state.slotIndex, state.instanceId) {
                             detectDragGestures(
                                 onDragStart = { onDragStart() },

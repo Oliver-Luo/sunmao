@@ -1,17 +1,21 @@
 package com.oliverluo.sunmao.ui
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -25,10 +29,17 @@ import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.design.Text
 import com.pico.spatial.ui.design.ToggleableChip
 
+private val DockWoodRim = Brush.horizontalGradient(
+    colors = listOf(
+        Color(0xFF6B4226).copy(alpha = 0.72f),
+        Color(0xFFC88E4B).copy(alpha = 0.80f),
+        Color(0xFF6B4226).copy(alpha = 0.72f),
+    ),
+)
+
 /**
- * Clean consumer spatial console bar (zero clipped "+" debug row, all text >= 14sp, >= 4.5:1 contrast).
- * Provides Tool-Chest Drawer toggle, Apprentice Blueprints progression, Lu Ban Lock fold/explode,
- * Judge Unlock-All toggle, and Reset.
+ * Compact sleek spatial console bar (~45% slimmer, tight padding hugging controls + 1 crisp status line,
+ * 15sp-16sp high-contrast typography, warm carved walnut trim).
  */
 @Composable
 fun SunMaoDockView(
@@ -41,34 +52,42 @@ fun SunMaoDockView(
 ) {
     PicoTheme {
         GlassPanelFrame(
-            cornerRadius = 26.dp,
-            scrimAlpha = 0.70f,
+            cornerRadius = 22.dp,
+            scrimAlpha = 0.74f,
             highlightAccent = null,
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
+                    .border(
+                        width = 1.8.dp,
+                        brush = DockWoodRim,
+                        shape = RoundedCornerShape(22.dp),
+                    )
+                    .padding(horizontal = 14.dp, vertical = 5.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 val toggleColors = ChipsDefaults.toggleableChipColors(
-                    contentColor = Color.White.copy(alpha = 0.92f),
-                    backgroundColor = Color.White.copy(alpha = 0.14f),
+                    contentColor = Color.White.copy(alpha = 0.94f),
+                    backgroundColor = Color.White.copy(alpha = 0.15f),
                     activeContentColor = SpatialGlassPalette.ObsidianTint,
-                    activeBackgroundColor = Color.White.copy(alpha = 0.95f),
+                    activeBackgroundColor = Color.White.copy(alpha = 0.96f),
                 )
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ToggleableChip(
                         label = {
                             Text(
                                 text = "工具箱",
-                                style = PicoTheme.typography.labelLarge.copy(fontSize = 15.sp),
+                                style = PicoTheme.typography.labelLarge.copy(
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
                             )
                         },
                         isToggleOn = state.drawerOpen,
@@ -85,7 +104,10 @@ fun SunMaoDockView(
                     ) {
                         Text(
                             text = "图谱 ${state.activeBlueprintIndex}/12",
-                            style = PicoTheme.typography.labelLarge.copy(fontSize = 15.sp),
+                            style = PicoTheme.typography.labelLarge.copy(
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
                         )
                     }
 
@@ -97,7 +119,10 @@ fun SunMaoDockView(
                     ) {
                         Text(
                             text = lockLabel,
-                            style = PicoTheme.typography.labelLarge.copy(fontSize = 15.sp),
+                            style = PicoTheme.typography.labelLarge.copy(
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
                         )
                     }
 
@@ -105,7 +130,10 @@ fun SunMaoDockView(
                         label = {
                             Text(
                                 text = "全解锁",
-                                style = PicoTheme.typography.labelLarge.copy(fontSize = 15.sp),
+                                style = PicoTheme.typography.labelLarge.copy(
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
                             )
                         },
                         isToggleOn = state.unlockAllMode,
@@ -122,14 +150,20 @@ fun SunMaoDockView(
                     ) {
                         Text(
                             text = "重置",
-                            style = PicoTheme.typography.labelLarge.copy(fontSize = 15.sp),
+                            style = PicoTheme.typography.labelLarge.copy(
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
                         )
                     }
                 }
 
                 Text(
                     text = state.statusZh,
-                    style = PicoTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                    style = PicoTheme.typography.bodyMedium.copy(
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
                     color = SpatialGlassPalette.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
