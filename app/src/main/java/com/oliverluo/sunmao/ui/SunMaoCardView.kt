@@ -572,7 +572,10 @@ private fun GenericOutputVisual(
                 CompactTableVisual(table = output)
             }
         }
-        is DataValue.NumberVal -> NumberReadoutVisual(number = output)
+        is DataValue.NumberVal -> NumberReadoutVisual(
+            number = output,
+            isChimeNote = definitionId == CardCatalog.SINK_CHIME,
+        )
         is DataValue.ImageVal -> ImagePreviewVisual(image = output, isStale = isStale)
         DataValue.Stale -> StatusPlaceholderVisual(label = "上游已断开", isStale = true)
         DataValue.Empty -> StatusPlaceholderVisual(label = "靠边咬合连接", isStale = false)
@@ -713,19 +716,27 @@ private fun CompactTableVisual(table: DataValue.Table) {
 }
 
 @Composable
-private fun NumberReadoutVisual(number: DataValue.NumberVal) {
+private fun NumberReadoutVisual(
+    number: DataValue.NumberVal,
+    isChimeNote: Boolean = false,
+) {
+    val primaryText = if (isChimeNote && number.unit.isNotBlank()) {
+        number.unit
+    } else {
+        "${number.unit}${formatCleanNumber(number.value)}"
+    }
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = "${number.unit}${formatCleanNumber(number.value)}",
+            text = primaryText,
             style = PicoTheme.typography.displaySmall.copy(
                 fontSize = 42.sp,
                 fontWeight = FontWeight.Bold,
             ),
-            color = SpatialGlassPalette.TextPrimary,
+            color = if (isChimeNote) SpatialGlassPalette.GoldTenon else SpatialGlassPalette.TextPrimary,
             maxLines = 1,
         )
         if (number.label.isNotEmpty()) {

@@ -46,7 +46,7 @@ private const val WIDGET_CHIME_ID = "widget_wood_chime"
 private const val DOCK_W = 0.86f
 private const val DOCK_H = 0.116f
 private const val DRAWER_W = 0.88f
-private const val DRAWER_H = 0.36f
+private const val DRAWER_H = 0.43f
 private const val POSTER_WIDGET_W = 0.34f
 private const val POSTER_WIDGET_H = 0.28f
 private const val GAUGE_WIDGET_W = 0.25f
@@ -207,7 +207,7 @@ fun HomeStage() {
             val drawer = attachments.entity(DRAWER_ID)?.apply {
                 setName("ToolChestDrawer")
                 components.get<TransformComponent>()?.apply {
-                    position = Vector3(0f, 1.44f, -0.98f)
+                    position = Vector3(0f, 1.48f, -0.98f)
                     eulerAngles = EulerAngles(-8f, 0f, 0f)
                 }
                 components.set(AccessibilityComponent("木工工具箱", "按方榫菱榫圆榫分类的18张卡片"))

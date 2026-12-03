@@ -177,7 +177,7 @@ class SunMaoController {
         WIDGET_POSTER to SavedWidgetPose(WIDGET_POSTER, x = 0.64f, y = 1.82f, z = -1.46f, pitchDeg = 0f, scale = 1.32f, visible = false),
         WIDGET_GAUGE to SavedWidgetPose(WIDGET_GAUGE, x = -0.60f, y = 1.24f, z = -1.00f, pitchDeg = -18f, scale = 1.0f, visible = false),
         WIDGET_RECEIPT to SavedWidgetPose(WIDGET_RECEIPT, x = 0.60f, y = 1.26f, z = -1.02f, pitchDeg = -12f, scale = 1.0f, visible = false),
-        WIDGET_CHIME to SavedWidgetPose(WIDGET_CHIME, x = -0.62f, y = 1.82f, z = -1.42f, pitchDeg = 0f, scale = 1.0f, visible = false),
+        WIDGET_CHIME to SavedWidgetPose(WIDGET_CHIME, x = -0.80f, y = 1.98f, z = -1.42f, pitchDeg = 0f, scale = 1.0f, visible = false),
     )
 
     // Apprentice Blueprint & Tool-Chest progression

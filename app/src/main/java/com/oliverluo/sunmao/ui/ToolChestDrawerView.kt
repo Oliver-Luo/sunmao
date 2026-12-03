@@ -65,7 +65,7 @@ fun ToolChestDrawerView(
             highlightAccent = null,
         ) {
             Column(
-                modifier = Modifier.fillMaxSize().padding(16.dp),
+                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 // Header row
@@ -210,9 +210,9 @@ private fun TenonDrawerColumn(
             .clip(RoundedCornerShape(14.dp))
             .background(Color.White.copy(alpha = 0.06f))
             .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
-            .padding(10.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
             .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
             text = title,
@@ -225,13 +225,13 @@ private fun TenonDrawerColumn(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .background(
                         if (unlocked) Color.White.copy(alpha = 0.12f)
                         else Color.White.copy(alpha = 0.04f)
                     )
                     .clickable(enabled = unlocked) { onSpawnCard(card.id) }
-                    .padding(horizontal = 10.dp, vertical = 7.dp)
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
                     .semantics { contentDescription = "取出卡片 ${card.title}" },
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
