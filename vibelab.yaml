@@ -1,6 +1,7 @@
 # PICO Vibe Lab release configuration for 榫卯 (SunMao)
 
 app:
+  id: "7714665889441808422"
   name: "榫卯"
   slogan: "在真实空间里靠边磁吸拼装玻璃功能卡，用传统榫卯玩转可视化数据与海报创作"
   description: |
