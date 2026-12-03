@@ -1,0 +1,43 @@
+# PICO Vibe Lab release configuration for 榫卯 (SunMao)
+
+app:
+  name: "榫卯"
+  slogan: "在真实空间里靠边磁吸拼装玻璃功能卡，用传统榫卯玩转可视化数据与海报创作"
+  description: |
+    《榫卯》是一款基于 PICO Spatial SDK 6.3 与 SpatialUI 打造的原生空间微工作流创作工具。告别杂乱的节点连线，将中国传统木作「榫卯咬合」带入空间计算——只需在真实房间中把深色烟熏玻璃功能卡彼此靠边轻贴，匹配数据类型的 3D 金属发光榫头（金色方榫=表格、紫色菱榫=视觉、青蓝圆榫=数值）便会伴随清脆木响物理入槽 6mm，实时数据光粒随即跨越卡缝奔涌流动。
+
+    核心特色：
+    • 三套开箱即用空间配方：默认启动即见「海报工坊」（噪点画布→万花筒→玉石色谱→博物馆装裱海报框），一键切换「小票明细筛选流水线」与「预算汇率换算流」。
+    • 物理直觉交互：沿 +Z 轴朝自己抽出任意中卡，下游卡片立即 35% 灰化且断口猩红呼吸警告；错误数据类型靠近触发物理磁斥弹开；支持一键「折叠链」把多张卡片封装为可复用的金色自定义模块卡。
+    • 成果走进真实房间：生成的翡翠万花筒海报可一键「贴墙展出」挂上房间墙面并随调参实时更新；小票汇总卡可一键从卡底「吐出小票」打印锯齿热敏结账凭证。
+  tags:
+    - vibelab_server_vibe_app_tag_productivity
+  category: "application"
+  icon: "assets/icon.jpg"
+  landscape: "assets/landscape.png"
+  detail_images:
+    - "assets/detail-1.png"
+    - "assets/detail-2.png"
+    - "assets/detail-3.png"
+    - "assets/detail-4.png"
+    - "assets/detail-5.png"
+  videos:
+    - file: "assets/demo.mp4"
+      cover: "assets/demo-cover.png"
+
+version:
+  name: "1.0.0"
+  notes: "首发完整版：包含海报工坊/小票筛选/预算换算 3 套配方、3D 凹凸金属榫卯与类型磁斥、+Z 抽离实时置灰、链路折叠复用、墙面装裱海报展出与热敏小票打印。"
+  review_notes: "基于 PICO Spatial SDK 6.3.4 与 SpatialUI 原生开发，默认启动即进入海报工坊 4 卡链，点击底栏即可一键体验贴墙展出、折叠链、切换小票配方与吐出热敏凭证，全程 60 FPS 无外部网络依赖。"
+
+build:
+  repo_url: "https://github.com/Oliver-Luo/sunmao"
+  repo_visibility: "public"
+  tech_stack: "android_spatial"
+  ai_tool: "custom"
+  ai_model: "Gemini"
+  features:
+    - mixed_reality
+    - hand_tracking
+    - controller_support
+  teammates: []
