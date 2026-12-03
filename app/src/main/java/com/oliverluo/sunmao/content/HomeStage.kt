@@ -10,16 +10,19 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.unit.IntSize
 import com.oliverluo.spatialkit.PanelRig
 import com.oliverluo.spatialkit.SpatialTickSystem
-import com.oliverluo.sunmao.graph.CardCatalog
 import com.oliverluo.sunmao.scene.CARD_HEIGHT_M
 import com.oliverluo.sunmao.scene.CARD_WIDTH_M
 import com.oliverluo.sunmao.scene.MAX_CARD_SLOTS
 import com.oliverluo.sunmao.scene.SunMao3DScene
 import com.oliverluo.sunmao.scene.SunMaoController
-import com.oliverluo.sunmao.ui.HeroWallPosterView
-import com.oliverluo.sunmao.ui.PrintedThermalReceiptView
+import com.oliverluo.sunmao.ui.DeskGaugeWidgetView
+import com.oliverluo.sunmao.ui.GhostBlueprintView
+import com.oliverluo.sunmao.ui.ReceiptWidgetView
 import com.oliverluo.sunmao.ui.SunMaoCardView
 import com.oliverluo.sunmao.ui.SunMaoDockView
+import com.oliverluo.sunmao.ui.ToolChestDrawerView
+import com.oliverluo.sunmao.ui.WallPosterWidgetView
+import com.oliverluo.sunmao.ui.WoodChimeWidgetView
 import com.pico.spatial.core.ecs.AccessibilityComponent
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.TransformComponent
@@ -32,16 +35,26 @@ import com.pico.spatial.ui.foundation.dsl.unregisterSystem
 import com.pico.spatial.ui.platform.LengthUnit
 import com.pico.spatial.ui.platform.LocalPhysicalLengthConverter
 
-private const val DOCK_ATTACHMENT_ID = "sunmao_dock"
-private const val WALL_POSTER_ATTACHMENT_ID = "hero_wall_poster"
-private const val RECEIPT_STRIP_ATTACHMENT_ID = "hero_receipt_strip"
+private const val DOCK_ID = "sunmao_dock"
+private const val DRAWER_ID = "tool_chest_drawer"
+private const val GHOST_ID = "blueprint_ghost"
+private const val WIDGET_POSTER_ID = "widget_wall_poster"
+private const val WIDGET_GAUGE_ID = "widget_desk_gauge"
+private const val WIDGET_RECEIPT_ID = "widget_receipt_strip"
+private const val WIDGET_CHIME_ID = "widget_wood_chime"
 
-private const val DOCK_WIDTH_M = 0.78f
-private const val DOCK_HEIGHT_M = 0.118f
-private const val WALL_POSTER_BASE_W = 0.36f
-private const val WALL_POSTER_BASE_H = 0.30f
-private const val RECEIPT_STRIP_W = 0.28f
-private const val RECEIPT_STRIP_H = 0.24f
+private const val DOCK_W = 0.86f
+private const val DOCK_H = 0.116f
+private const val DRAWER_W = 0.88f
+private const val DRAWER_H = 0.36f
+private const val POSTER_WIDGET_W = 0.34f
+private const val POSTER_WIDGET_H = 0.28f
+private const val GAUGE_WIDGET_W = 0.25f
+private const val GAUGE_WIDGET_H = 0.23f
+private const val RECEIPT_WIDGET_W = 0.26f
+private const val RECEIPT_WIDGET_H = 0.25f
+private const val CHIME_WIDGET_W = 0.28f
+private const val CHIME_WIDGET_H = 0.20f
 
 @Composable
 fun HomeStage() {
@@ -49,40 +62,22 @@ fun HomeStage() {
     val converter = LocalPhysicalLengthConverter.current
     val controller = remember { SunMaoController() }
 
-    val cardSizePx = remember(density, converter) {
-        with(density) {
-            IntSize(
-                width = converter.lengthToDp(CARD_WIDTH_M, LengthUnit.Meters).roundToPx(),
-                height = converter.lengthToDp(CARD_HEIGHT_M, LengthUnit.Meters).roundToPx(),
-            )
-        }
-    }
-    val dockSizePx = remember(density, converter) {
-        with(density) {
-            IntSize(
-                width = converter.lengthToDp(DOCK_WIDTH_M, LengthUnit.Meters).roundToPx(),
-                height = converter.lengthToDp(DOCK_HEIGHT_M, LengthUnit.Meters).roundToPx(),
-            )
-        }
-    }
-    val wallPosterSizePx = remember(density, converter) {
-        with(density) {
-            IntSize(
-                width = converter.lengthToDp(WALL_POSTER_BASE_W, LengthUnit.Meters).roundToPx(),
-                height = converter.lengthToDp(WALL_POSTER_BASE_H, LengthUnit.Meters).roundToPx(),
-            )
-        }
-    }
-    val receiptStripSizePx = remember(density, converter) {
-        with(density) {
-            IntSize(
-                width = converter.lengthToDp(RECEIPT_STRIP_W, LengthUnit.Meters).roundToPx(),
-                height = converter.lengthToDp(RECEIPT_STRIP_H, LengthUnit.Meters).roundToPx(),
-            )
-        }
+    fun metersToIntSize(w: Float, h: Float): IntSize = with(density) {
+        IntSize(
+            width = converter.lengthToDp(w, LengthUnit.Meters).roundToPx(),
+            height = converter.lengthToDp(h, LengthUnit.Meters).roundToPx(),
+        )
     }
 
-    val glassStyle = remember { PanelRig.defaultGlassStyle(cornerRadiusDp = 28) }
+    val cardSizePx = remember(density, converter) { metersToIntSize(CARD_WIDTH_M, CARD_HEIGHT_M) }
+    val dockSizePx = remember(density, converter) { metersToIntSize(DOCK_W, DOCK_H) }
+    val drawerSizePx = remember(density, converter) { metersToIntSize(DRAWER_W, DRAWER_H) }
+    val posterSizePx = remember(density, converter) { metersToIntSize(POSTER_WIDGET_W, POSTER_WIDGET_H) }
+    val gaugeSizePx = remember(density, converter) { metersToIntSize(GAUGE_WIDGET_W, GAUGE_WIDGET_H) }
+    val receiptSizePx = remember(density, converter) { metersToIntSize(RECEIPT_WIDGET_W, RECEIPT_WIDGET_H) }
+    val chimeSizePx = remember(density, converter) { metersToIntSize(CHIME_WIDGET_W, CHIME_WIDGET_H) }
+
+    val glassStyle = remember { PanelRig.defaultGlassStyle(cornerRadiusDp = 26) }
 
     DisposableEffect(controller) {
         registerSystem<SpatialTickSystem>()
@@ -107,112 +102,168 @@ fun HomeStage() {
                         onDragMeters = { dx, dy -> controller.dragCardByMeters(slotIdx, dx, dy) },
                         onDragEnd = { controller.endDrag(slotIdx) },
                         onCycleParam = { controller.cycleCardParam(slotIdx) },
+                        onAdjustDial = { delta -> controller.adjustDial(slotIdx, delta) },
+                        onToggleTimer = { controller.toggleTimerRunning(slotIdx) },
+                        onResetTimer = { controller.resetTimer(slotIdx) },
+                        onAdjustTableRow = { rowIdx, delta -> controller.adjustTableRow(slotIdx, rowIdx, delta) },
                     )
                 }
             }
 
-            AttachmentPanel(
-                id = DOCK_ATTACHMENT_ID,
-                style = glassStyle,
-                size = dockSizePx,
-            ) {
+            AttachmentPanel(id = DOCK_ID, style = glassStyle, size = dockSizePx) {
                 SunMaoDockView(
                     state = controller.dockState.value,
-                    onSelectRecipe = controller::loadRecipe,
-                    onToggleFold = controller::toggleFoldOrUnfold,
-                    onToggleHeroArtifact = controller::toggleHeroArtifactOutput,
-                    onSpawnCard = controller::spawnCatalogCard,
-                    onSpawnFoldedCard = controller::spawnSavedFoldedCard,
-                    onReset = controller::resetCurrentRecipe,
+                    onToggleDrawer = controller::toggleToolChestDrawer,
+                    onNextBlueprint = controller::nextBlueprint,
+                    onToggleLuBanLock = controller::toggleLuBanLock,
+                    onToggleUnlockAll = controller::toggleUnlockAllMode,
+                    onReset = controller::resetWorkbench,
                 )
             }
 
-            AttachmentPanel(
-                id = WALL_POSTER_ATTACHMENT_ID,
-                style = glassStyle,
-                size = wallPosterSizePx,
-            ) {
-                HeroWallPosterView(state = controller.wallPosterState.value)
+            AttachmentPanel(id = DRAWER_ID, style = glassStyle, size = drawerSizePx) {
+                ToolChestDrawerView(
+                    state = controller.drawerState.value,
+                    onSpawnCard = controller::spawnFromDrawer,
+                    onSelectBlueprint = { idx -> controller.loadBlueprint(idx, persist = true) },
+                    onLaunchLuBanRoadshow = { controller.loadLuBanRoadshow(autoFold = false) },
+                    onClose = { controller.setDrawerOpen(false) },
+                )
             }
 
-            AttachmentPanel(
-                id = RECEIPT_STRIP_ATTACHMENT_ID,
-                style = glassStyle,
-                size = receiptStripSizePx,
-            ) {
-                PrintedThermalReceiptView(state = controller.receiptStripState.value)
+            AttachmentPanel(id = GHOST_ID, style = glassStyle, size = cardSizePx) {
+                GhostBlueprintView(
+                    state = controller.ghostState.value,
+                    onSeatGhost = controller::seatGhostBlueprintCard,
+                )
+            }
+
+            AttachmentPanel(id = WIDGET_POSTER_ID, style = glassStyle, size = posterSizePx) {
+                WallPosterWidgetView(state = controller.wallPosterState.value)
+            }
+
+            AttachmentPanel(id = WIDGET_GAUGE_ID, style = glassStyle, size = gaugeSizePx) {
+                DeskGaugeWidgetView(state = controller.deskGaugeState.value)
+            }
+
+            AttachmentPanel(id = WIDGET_RECEIPT_ID, style = glassStyle, size = receiptSizePx) {
+                ReceiptWidgetView(state = controller.receiptWidgetState.value)
+            }
+
+            AttachmentPanel(id = WIDGET_CHIME_ID, style = glassStyle, size = chimeSizePx) {
+                WoodChimeWidgetView(state = controller.woodChimeState.value)
             }
         },
         initial = { content, attachments ->
             val root = Entity().apply { setName("SunMaoRoot") }
             content.addEntity(root)
 
-            // Raised compact consumer dock (y = 1.15m, z = -1.06m, pitch = -15°, width = 0.78m)
-            // Keeps QA detach & repulsion triggers strictly inside Accessibility CustomActions!
-            attachments.entity(DOCK_ATTACHMENT_ID)?.apply {
+            attachments.entity(DOCK_ID)?.apply {
                 setName("SunMaoDock")
                 components.get<TransformComponent>()?.apply {
-                    position = Vector3(0f, 1.175f, -1.04f)
-                    eulerAngles = EulerAngles(-15f, 0f, 0f)
+                    position = Vector3(0f, 1.13f, -1.02f)
+                    eulerAngles = EulerAngles(-16f, 0f, 0f)
                 }
-                components.set(AccessibilityComponent("榫卯控制坞", "配方切换、折叠与终点出货"))
+                components.set(AccessibilityComponent("榫卯控制坞", "工具箱、学徒图谱与鲁班锁"))
                 root.addChild(this)
                 content.setAccessibilityActions(this, semanticId = "sunmao.dock") {
                     customActions = listOf(
-                        CustomAccessibilityAction("配方3·海报") {
-                            controller.loadRecipe(CardCatalog.RECIPE_POSTER)
+                        CustomAccessibilityAction("打开工具箱") {
+                            controller.toggleToolChestDrawer()
                             true
                         },
-                        CustomAccessibilityAction("配方1·小票") {
-                            controller.loadRecipe(CardCatalog.RECIPE_RECEIPT)
+                        CustomAccessibilityAction("下一张图谱") {
+                            controller.nextBlueprint()
                             true
                         },
-                        CustomAccessibilityAction("配方2·预算") {
-                            controller.loadRecipe(CardCatalog.RECIPE_BUDGET)
+                        CustomAccessibilityAction("完成当前图谱") {
+                            controller.seatGhostBlueprintCard()
                             true
                         },
-                        CustomAccessibilityAction("折叠或展开") {
-                            controller.toggleFoldOrUnfold()
+                        CustomAccessibilityAction("加载鲁班锁演示") {
+                            controller.loadLuBanRoadshow(autoFold = false)
                             true
                         },
-                        CustomAccessibilityAction("抽离或吸回中卡") {
-                            controller.toggleDetachMiddleDemo()
+                        CustomAccessibilityAction("折叠或拆开鲁班锁") {
+                            controller.toggleLuBanLock()
+                            true
+                        },
+                        CustomAccessibilityAction("切换自由解锁") {
+                            controller.toggleUnlockAllMode()
                             true
                         },
                         CustomAccessibilityAction("触发类型排斥") {
                             controller.triggerRepulsionDemo()
                             true
                         },
-                        CustomAccessibilityAction("贴墙展出或收回") {
-                            controller.toggleHeroArtifactOutput()
-                            true
-                        },
-                        CustomAccessibilityAction("重置") {
-                            controller.resetCurrentRecipe()
+                        CustomAccessibilityAction("重置工坊") {
+                            controller.resetWorkbench()
                             true
                         },
                     )
                 }
             }
 
-            val wallPoster = attachments.entity(WALL_POSTER_ATTACHMENT_ID)?.apply {
-                setName("HeroWallPoster")
+            val drawer = attachments.entity(DRAWER_ID)?.apply {
+                setName("ToolChestDrawer")
+                components.get<TransformComponent>()?.apply {
+                    position = Vector3(0f, 1.44f, -0.98f)
+                    eulerAngles = EulerAngles(-8f, 0f, 0f)
+                }
+                components.set(AccessibilityComponent("木工工具箱", "按方榫菱榫圆榫分类的18张卡片"))
                 enabled = false
-                components.set(AccessibilityComponent("墙面展出海报", "翡翠万花空间海报"))
                 root.addChild(this)
             }
 
-            val receiptStrip = attachments.entity(RECEIPT_STRIP_ATTACHMENT_ID)?.apply {
-                setName("HeroThermalReceipt")
+            val ghost = attachments.entity(GHOST_ID)?.apply {
+                setName("BlueprintGhostOutline")
+                components.set(AccessibilityComponent("图谱幽灵框", "引导放置目标榫卯卡片"))
                 enabled = false
-                components.set(AccessibilityComponent("吐出热敏小票", "实付结账小票"))
+                root.addChild(this)
+            }
+
+            val posterWidget = attachments.entity(WIDGET_POSTER_ID)?.apply {
+                setName("RoomWallPoster")
+                components.set(AccessibilityComponent("空间壁画", "实时联动的墙面生成海报"))
+                enabled = false
+                root.addChild(this)
+            }
+
+            val gaugeWidget = attachments.entity(WIDGET_GAUGE_ID)?.apply {
+                setName("RoomDeskGauge")
+                components.set(AccessibilityComponent("桌面表盘", "实时数值仪表"))
+                enabled = false
+                root.addChild(this)
+            }
+
+            val receiptWidget = attachments.entity(WIDGET_RECEIPT_ID)?.apply {
+                setName("RoomReceiptStrip")
+                components.set(AccessibilityComponent("小票机", "可打印热敏小票"))
+                enabled = false
+                root.addChild(this)
+            }
+
+            val chimeWidget = attachments.entity(WIDGET_CHIME_ID)?.apply {
+                setName("RoomWoodChime")
+                components.set(AccessibilityComponent("木琴", "五声音阶木质共鸣条"))
+                enabled = false
                 root.addChild(this)
             }
 
             val slotPanels = (0 until MAX_CARD_SLOTS).mapNotNull { idx ->
                 attachments.entity(SunMao3DScene.slotId(idx))
             }
-            controller.attachScene(root, content, slotPanels, wallPoster, receiptStrip)
+            controller.attachScene(
+                root = root,
+                content = content,
+                panels = slotPanels,
+                drawer = drawer,
+                ghost = ghost,
+                wallPoster = posterWidget,
+                deskGauge = gaugeWidget,
+                receiptWidget = receiptWidget,
+                woodChime = chimeWidget,
+            )
         },
     )
 }

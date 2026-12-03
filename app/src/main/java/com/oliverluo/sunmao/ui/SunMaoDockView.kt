@@ -1,13 +1,11 @@
 package com.oliverluo.sunmao.ui
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,10 +17,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oliverluo.spatialkit.GlassPanelFrame
 import com.oliverluo.spatialkit.SpatialGlassPalette
-import com.oliverluo.sunmao.graph.CardCatalog
 import com.oliverluo.sunmao.scene.DockUiState
 import com.pico.spatial.ui.design.Button
-import com.pico.spatial.ui.design.ButtonChip
 import com.pico.spatial.ui.design.ButtonDefaults
 import com.pico.spatial.ui.design.ChipsDefaults
 import com.pico.spatial.ui.design.PicoTheme
@@ -30,158 +26,115 @@ import com.pico.spatial.ui.design.Text
 import com.pico.spatial.ui.design.ToggleableChip
 
 /**
- * Clean consumer spatial console dock (y = 1.15m, z = -1.06m, pitch = -15°, width = 0.78m)
- * built exclusively with PicoTheme + SpatialUI over smoked obsidian glass (58%).
- * Zero debug buttons in the primary bar; QA detach/repel triggers live in Accessibility actions.
+ * Clean consumer spatial console bar (zero clipped "+" debug row, all text >= 14sp, >= 4.5:1 contrast).
+ * Provides Tool-Chest Drawer toggle, Apprentice Blueprints progression, Lu Ban Lock fold/explode,
+ * Judge Unlock-All toggle, and Reset.
  */
 @Composable
 fun SunMaoDockView(
     state: DockUiState,
-    onSelectRecipe: (String) -> Unit,
-    onToggleFold: () -> Unit,
-    onToggleHeroArtifact: () -> Unit,
-    onSpawnCard: (String) -> Unit,
-    onSpawnFoldedCard: (String) -> Unit,
+    onToggleDrawer: () -> Unit,
+    onNextBlueprint: () -> Unit,
+    onToggleLuBanLock: () -> Unit,
+    onToggleUnlockAll: () -> Unit,
     onReset: () -> Unit,
 ) {
     PicoTheme {
         GlassPanelFrame(
             cornerRadius = 26.dp,
-            scrimAlpha = 0.58f,
+            scrimAlpha = 0.70f,
             highlightAccent = null,
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                val recipeChipColors = ChipsDefaults.toggleableChipColors(
-                    contentColor = Color.White.copy(alpha = 0.88f),
-                    backgroundColor = Color.White.copy(alpha = 0.12f),
+                val toggleColors = ChipsDefaults.toggleableChipColors(
+                    contentColor = Color.White.copy(alpha = 0.92f),
+                    backgroundColor = Color.White.copy(alpha = 0.14f),
                     activeContentColor = SpatialGlassPalette.ObsidianTint,
-                    activeBackgroundColor = Color.White.copy(alpha = 0.94f),
-                )
-                val paletteChipColors = ChipsDefaults.chipColors(
-                    contentColor = Color.White.copy(alpha = 0.86f),
-                    backgroundColor = Color.White.copy(alpha = 0.12f),
-                )
-                val customFoldedChipColors = ChipsDefaults.chipColors(
-                    contentColor = SpatialGlassPalette.GoldTenon,
-                    backgroundColor = SpatialGlassPalette.GoldTenon.copy(alpha = 0.18f),
+                    activeBackgroundColor = Color.White.copy(alpha = 0.95f),
                 )
 
-                // Row 1: Centered Consumer Controls (3 Recipes + Fold/Unfold + Hero Artifact Output + Reset)
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    for (recipe in CardCatalog.recipes) {
-                        val selected = state.activeRecipeId == recipe.id
-                        ToggleableChip(
-                            label = { Text(text = recipe.shortLabel) },
-                            isToggleOn = selected,
-                            onClick = { onSelectRecipe(recipe.id) },
-                            chipSize = ChipsDefaults.Small,
-                            colors = recipeChipColors,
-                            modifier = Modifier.semantics {
-                                contentDescription = recipe.shortLabel
-                            },
+                    ToggleableChip(
+                        label = {
+                            Text(
+                                text = "工具箱",
+                                style = PicoTheme.typography.labelLarge.copy(fontSize = 15.sp),
+                            )
+                        },
+                        isToggleOn = state.drawerOpen,
+                        onClick = onToggleDrawer,
+                        chipSize = ChipsDefaults.Small,
+                        colors = toggleColors,
+                        modifier = Modifier.semantics { contentDescription = "工具箱" },
+                    )
+
+                    Button(
+                        onClick = onNextBlueprint,
+                        size = ButtonDefaults.Small,
+                        modifier = Modifier.semantics { contentDescription = "学徒图谱" },
+                    ) {
+                        Text(
+                            text = "图谱 ${state.activeBlueprintIndex}/12",
+                            style = PicoTheme.typography.labelLarge.copy(fontSize = 15.sp),
                         )
                     }
 
-                    val foldLabel = if (state.hasFoldedCard) "展开卡" else "折叠链"
+                    val lockLabel = if (state.isLuBanCollapsed) "拆开鲁班锁" else "鲁班锁"
                     Button(
-                        onClick = onToggleFold,
+                        onClick = onToggleLuBanLock,
                         size = ButtonDefaults.Small,
-                        enabled = state.hasFoldedCard || state.canFold,
-                        modifier = Modifier.semantics { contentDescription = foldLabel },
+                        modifier = Modifier.semantics { contentDescription = lockLabel },
                     ) {
-                        Text(text = foldLabel)
+                        Text(
+                            text = lockLabel,
+                            style = PicoTheme.typography.labelLarge.copy(fontSize = 15.sp),
+                        )
                     }
 
-                    val artifactLabel = state.artifactActionLabel
-                    Button(
-                        onClick = onToggleHeroArtifact,
-                        size = ButtonDefaults.Small,
-                        modifier = Modifier.semantics { contentDescription = artifactLabel },
-                    ) {
-                        Text(text = artifactLabel)
-                    }
+                    ToggleableChip(
+                        label = {
+                            Text(
+                                text = "全解锁",
+                                style = PicoTheme.typography.labelLarge.copy(fontSize = 15.sp),
+                            )
+                        },
+                        isToggleOn = state.unlockAllMode,
+                        onClick = onToggleUnlockAll,
+                        chipSize = ChipsDefaults.Small,
+                        colors = toggleColors,
+                        modifier = Modifier.semantics { contentDescription = "全解锁" },
+                    )
 
                     Button(
                         onClick = onReset,
                         size = ButtonDefaults.Small,
                         modifier = Modifier.semantics { contentDescription = "重置" },
                     ) {
-                        Text(text = "重置")
+                        Text(
+                            text = "重置",
+                            style = PicoTheme.typography.labelLarge.copy(fontSize = 15.sp),
+                        )
                     }
                 }
 
-                // Row 2: Compact Card Palette Chips + Concise Status Whisper
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = state.lastStatusZh,
-                        style = PicoTheme.typography.labelMedium.copy(fontSize = 13.sp),
-                        color = SpatialGlassPalette.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(0.36f),
-                    )
-
-                    Row(
-                        modifier = Modifier
-                            .weight(0.64f)
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        for (customTitle in state.savedFoldedTitles) {
-                            ButtonChip(
-                                label = { Text(text = "★$customTitle") },
-                                onClick = { onSpawnFoldedCard(customTitle) },
-                                chipSize = ChipsDefaults.Small,
-                                colors = customFoldedChipColors,
-                                modifier = Modifier.semantics {
-                                    contentDescription = "添加自定义卡 $customTitle"
-                                },
-                            )
-                        }
-                        for ((defId, chipLabel) in quickSpawnPalette) {
-                            ButtonChip(
-                                label = { Text(text = chipLabel) },
-                                onClick = { onSpawnCard(defId) },
-                                chipSize = ChipsDefaults.Small,
-                                colors = paletteChipColors,
-                                modifier = Modifier.semantics {
-                                    contentDescription = "添加卡片 $chipLabel"
-                                },
-                            )
-                        }
-                    }
-                }
+                Text(
+                    text = state.statusZh,
+                    style = PicoTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                    color = SpatialGlassPalette.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
 }
-
-private val quickSpawnPalette = listOf(
-    CardCatalog.SRC_NOISE to "+噪点",
-    CardCatalog.XF_KALEIDOSCOPE to "+万花筒",
-    CardCatalog.XF_PALETTE to "+色谱",
-    CardCatalog.XF_RIPPLE to "+波纹",
-    CardCatalog.SINK_POSTER to "+海报",
-    CardCatalog.SRC_RECEIPT to "+小票",
-    CardCatalog.XF_FILTER_GT50 to "+筛选",
-    CardCatalog.XF_SUM to "+求和",
-    CardCatalog.SINK_BAR_CHART to "+柱图",
-    CardCatalog.XF_FX_RATE to "+汇率",
-)

@@ -5,29 +5,38 @@ import kotlin.math.round
 
 enum class PortType(
     val labelZh: String,
+    val shapeZh: String,
     val colorHex: Long,
     val r: Float,
     val g: Float,
     val b: Float,
 ) {
-    TABLE("表格", 0xFFFFC53DL, 1.000f, 0.773f, 0.239f),
-    NUMBER("数值", 0xFF38BDF8L, 0.220f, 0.741f, 0.973f),
-    TEXT("文本", 0xFF10B981L, 0.063f, 0.725f, 0.506f),
-    VISUAL("视觉", 0xFFA070FFL, 0.627f, 0.439f, 1.000f),
-    ANY("通用", 0xFFE2E8F0L, 0.886f, 0.910f, 0.941f);
+    TABLE("表格", "方榫", 0xFFFFC53DL, 1.000f, 0.773f, 0.239f),
+    IMAGE("图像", "菱榫", 0xFFA070FFL, 0.627f, 0.439f, 1.000f),
+    NUMBER("数值", "圆榫", 0xFF38BDF8L, 0.220f, 0.741f, 0.973f);
 
-    fun isCompatibleWith(targetInput: PortType?): Boolean {
-        if (targetInput == null) return false
-        return this == targetInput || targetInput == ANY || this == ANY
-    }
+    fun isCompatibleWith(targetInput: PortType?): Boolean =
+        targetInput != null && this == targetInput
 }
 
 enum class CardRole {
     SOURCE,
     TRANSFORM,
     SINK,
-    FOLDED,
 }
+
+data class EditableTableRow(
+    val item: String,
+    val category: String,
+    val amount: Double,
+)
+
+data class CardLiveState(
+    val paramValue: Double,
+    val secondaryParam: Double = 0.0,
+    val editableRows: List<EditableTableRow> = emptyList(),
+    val clockSeconds: Double = 0.0,
+)
 
 sealed class DataValue {
     data class Table(
@@ -43,28 +52,27 @@ sealed class DataValue {
         val unit: String = "",
         val label: String = "",
         val itemCount: Int = 0,
+        val minHint: Double = 0.0,
+        val maxHint: Double = 100.0,
     ) : DataValue()
 
-    data class TextVal(
-        val text: String,
-        val headline: String = "",
-    ) : DataValue()
-
-    data class VisualVal(
+    data class ImageVal(
         val width: Int,
         val height: Int,
         val pixels: IntArray,
         val paletteName: String = "",
         val symmetryFolds: Int = 1,
+        val blendMode: String = "",
     ) : DataValue() {
         override fun equals(other: Any?): Boolean {
             if (this === other) return true
-            if (other !is VisualVal) return false
+            if (other !is ImageVal) return false
             return width == other.width &&
                 height == other.height &&
                 pixels.contentEquals(other.pixels) &&
                 paletteName == other.paletteName &&
-                symmetryFolds == other.symmetryFolds
+                symmetryFolds == other.symmetryFolds &&
+                blendMode == other.blendMode
         }
 
         override fun hashCode(): Int {
@@ -73,6 +81,7 @@ sealed class DataValue {
             result = 31 * result + pixels.contentHashCode()
             result = 31 * result + paletteName.hashCode()
             result = 31 * result + symmetryFolds
+            result = 31 * result + blendMode.hashCode()
             return result
         }
     }
@@ -122,38 +131,48 @@ data class CardDefinition(
     val id: String,
     val title: String,
     val role: CardRole,
-    val inputType: PortType?,
+    val inputPorts: List<PortType>,
     val outputType: PortType?,
+    val inputPortLabels: List<String> = emptyList(),
     val defaultParam: CardParam? = null,
-    val evaluator: (input: DataValue, paramValue: Double) -> DataValue,
-)
+    val primaryTenonGroup: PortType,
+    val evaluator: (inputs: List<DataValue>, state: CardLiveState) -> DataValue,
+) {
+    val primaryInputType: PortType?
+        get() = inputPorts.firstOrNull()
+
+    val isTwoInput: Boolean
+        get() = inputPorts.size == 2
+}
 
 data class GraphEdge(
     val fromId: String,
     val toId: String,
+    val toInputSlot: Int = 0,
     val portType: PortType,
-)
-
-data class CardNodeSnapshot(
-    val instanceId: String,
-    val definition: CardDefinition,
-    val paramValue: Double,
-)
-
-data class FoldedCardSpec(
-    val foldedId: String,
-    val name: String,
-    val internalNodes: List<CardNodeSnapshot>,
-    val internalEdges: List<GraphEdge>,
-    val entryNodeId: String,
-    val exitNodeId: String,
 )
 
 data class CardNode(
     val instanceId: String,
     val definition: CardDefinition,
     var paramValue: Double,
-    val foldedSpec: FoldedCardSpec? = null,
+    var secondaryParam: Double = 0.0,
+    val editableRows: MutableList<EditableTableRow> = mutableListOf(),
+    var clockSeconds: Double = 0.0,
 ) {
-    val isFolded: Boolean get() = foldedSpec != null
+    fun toLiveState(): CardLiveState = CardLiveState(
+        paramValue = paramValue,
+        secondaryParam = secondaryParam,
+        editableRows = editableRows.toList(),
+        clockSeconds = clockSeconds,
+    )
 }
+
+data class LuBanLockState(
+    val lockId: String,
+    val name: String,
+    val memberNodeIds: List<String>,
+    val isCollapsed: Boolean,
+    val shelfX: Float = -0.58f,
+    val shelfY: Float = -0.10f,
+)

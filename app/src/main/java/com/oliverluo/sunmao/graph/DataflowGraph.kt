@@ -1,42 +1,28 @@
 package com.oliverluo.sunmao.graph
 
+import java.security.MessageDigest
+import kotlin.math.abs
+import kotlin.math.round
+
 sealed class ConnectionResult {
     data class Connected(val edge: GraphEdge, val evalDurationMs: Double) : ConnectionResult()
     data class AlreadyConnected(val edge: GraphEdge) : ConnectionResult()
-    data class TypeMismatch(val fromType: PortType?, val toType: PortType?) : ConnectionResult()
+    data class TypeMismatch(val fromType: PortType?, val toType: PortType?, val targetSlot: Int) : ConnectionResult()
     data class CycleDetected(val fromId: String, val toId: String) : ConnectionResult()
     data class NodeNotFound(val missingId: String) : ConnectionResult()
-}
-
-sealed class FoldResult {
-    data class Success(
-        val foldedNode: CardNode,
-        val replacedIds: List<String>,
-        val evalDurationMs: Double,
-    ) : FoldResult()
-
-    data class InvalidChain(val reason: String) : FoldResult()
-}
-
-sealed class UnfoldResult {
-    data class Success(
-        val restoredNodes: List<CardNode>,
-        val restoredEdges: List<GraphEdge>,
-        val evalDurationMs: Double,
-    ) : UnfoldResult()
-
-    data class NotFolded(val nodeId: String = "") : UnfoldResult()
+    data class InvalidSlot(val toId: String, val slot: Int) : ConnectionResult()
 }
 
 class DataflowGraph {
     private val nodeMap = LinkedHashMap<String, CardNode>()
     private val edgeList = ArrayList<GraphEdge>()
+    private val incomingByNode = HashMap<String, ArrayList<GraphEdge>>()
+    private val outgoingByNode = HashMap<String, ArrayList<GraphEdge>>()
     private val outputMap = HashMap<String, DataValue>()
-    private val hasEverHadInput = HashSet<String>()
-    private val savedFoldedList = ArrayList<CardDefinition>()
+    private val everHadInputSlots = HashMap<String, HashSet<Int>>()
 
     private var nodeCounter: Int = 0
-    private var foldedCounter: Int = 0
+    private var lockCounter: Int = 0
 
     val nodes: Map<String, CardNode>
         get() = LinkedHashMap(nodeMap)
@@ -44,8 +30,8 @@ class DataflowGraph {
     val edges: List<GraphEdge>
         get() = edgeList.toList()
 
-    val savedFoldedDefinitions: List<CardDefinition>
-        get() = savedFoldedList.toList()
+    var luBanLock: LuBanLockState? = null
+        private set
 
     var lastEvalDurationMs: Double = 0.0
         private set
@@ -53,10 +39,26 @@ class DataflowGraph {
     var evalCount: Long = 0L
         private set
 
+    fun clear() {
+        nodeMap.clear()
+        edgeList.clear()
+        incomingByNode.clear()
+        outgoingByNode.clear()
+        outputMap.clear()
+        everHadInputSlots.clear()
+        luBanLock = null
+        lastEvalDurationMs = 0.0
+        nodeCounter = 0
+        lockCounter = 0
+    }
+
     fun addCard(
         definition: CardDefinition,
         instanceId: String? = null,
         initialParam: Double? = null,
+        secondaryParam: Double = 0.0,
+        editableRows: List<EditableTableRow>? = null,
+        clockSeconds: Double = 0.0,
     ): CardNode {
         val id = if (!instanceId.isNullOrBlank()) {
             instanceId
@@ -76,15 +78,26 @@ class DataflowGraph {
             defaultVal
         }
 
+        val initialRows = when {
+            editableRows != null -> editableRows.toMutableList()
+            definition.id == CardCatalog.SRC_TABLE ->
+                CardCatalog.defaultEditableRowsForPreset(round(paramVal).toInt()).toMutableList()
+            else -> mutableListOf()
+        }
+
         val node = CardNode(
             instanceId = id,
             definition = definition,
             paramValue = paramVal,
-            foldedSpec = null,
+            secondaryParam = secondaryParam,
+            editableRows = initialRows,
+            clockSeconds = clockSeconds,
         )
         nodeMap[id] = node
-        outputMap[id] = if (definition.inputType == null) {
-            safeEvaluate(definition, DataValue.Empty, paramVal)
+        incomingByNode[id] = ArrayList(2)
+        outgoingByNode[id] = ArrayList(2)
+        outputMap[id] = if (definition.inputPorts.isEmpty()) {
+            safeEvaluate(definition, emptyList(), node.toLiveState())
         } else {
             DataValue.Empty
         }
@@ -93,29 +106,88 @@ class DataflowGraph {
 
     fun removeCard(instanceId: String): Boolean {
         if (!nodeMap.containsKey(instanceId)) return false
+
+        val downstream = outgoingByNode[instanceId]?.map { it.toId }?.distinct().orEmpty()
+
+        val inc = incomingByNode.remove(instanceId).orEmpty()
+        for (e in inc) {
+            outgoingByNode[e.fromId]?.removeAll { it.toId == instanceId }
+        }
+        val out = outgoingByNode.remove(instanceId).orEmpty()
+        for (e in out) {
+            incomingByNode[e.toId]?.removeAll { it.fromId == instanceId }
+        }
+        edgeList.removeAll { it.fromId == instanceId || it.toId == instanceId }
+
         nodeMap.remove(instanceId)
         outputMap.remove(instanceId)
-        hasEverHadInput.remove(instanceId)
-        edgeList.removeAll { it.fromId == instanceId || it.toId == instanceId }
-        evaluate()
+        everHadInputSlots.remove(instanceId)
+
+        val currentLock = luBanLock
+        if (currentLock != null && instanceId in currentLock.memberNodeIds) {
+            val remaining = currentLock.memberNodeIds.filterNot { it == instanceId }
+            luBanLock = if (remaining.size >= 2) {
+                currentLock.copy(memberNodeIds = remaining)
+            } else {
+                null
+            }
+        }
+
+        if (downstream.isNotEmpty()) {
+            evaluateIncremental(downstream)
+        }
         return true
     }
 
     fun setParam(instanceId: String, newValue: Double): Double {
         val node = nodeMap[instanceId] ?: return 0.0
         val param = node.definition.defaultParam
-        node.paramValue = if (param != null) newValue.coerceIn(param.min, param.max) else newValue
-        return evaluate()
+        val clamped = if (param != null) newValue.coerceIn(param.min, param.max) else newValue
+        if (node.definition.id == CardCatalog.SRC_TABLE) {
+            val prevIdx = round(node.paramValue).toInt()
+            val nextIdx = round(clamped).toInt()
+            if (prevIdx != nextIdx) {
+                node.editableRows.clear()
+                node.editableRows.addAll(CardCatalog.defaultEditableRowsForPreset(nextIdx))
+            }
+        }
+        node.paramValue = clamped
+        return evaluateIncremental(listOf(instanceId))
+    }
+
+    fun setSecondaryParam(instanceId: String, newValue: Double): Double {
+        val node = nodeMap[instanceId] ?: return 0.0
+        node.secondaryParam = newValue
+        return evaluateIncremental(listOf(instanceId))
     }
 
     fun cycleParam(instanceId: String): Double {
         val node = nodeMap[instanceId] ?: return 0.0
-        val param = node.definition.defaultParam ?: return evaluate()
-        node.paramValue = param.nextCycledValue(node.paramValue)
-        return evaluate()
+        val param = node.definition.defaultParam ?: return evaluateIncremental(listOf(instanceId))
+        val next = param.nextCycledValue(node.paramValue)
+        return setParam(instanceId, next)
     }
 
-    fun connect(fromId: String, toId: String): ConnectionResult {
+    fun updateTableRowAmount(instanceId: String, rowIndex: Int, delta: Double): Double {
+        val node = nodeMap[instanceId] ?: return 0.0
+        if (node.editableRows.isEmpty() && node.definition.id == CardCatalog.SRC_TABLE) {
+            node.editableRows.addAll(CardCatalog.defaultEditableRowsForPreset(round(node.paramValue).toInt()))
+        }
+        if (rowIndex !in node.editableRows.indices) return 0.0
+        val old = node.editableRows[rowIndex]
+        val nextAmount = round2((old.amount + delta).coerceAtLeast(0.0))
+        node.editableRows[rowIndex] = old.copy(amount = nextAmount)
+        return evaluateIncremental(listOf(instanceId))
+    }
+
+    fun setEditableRows(instanceId: String, rows: List<EditableTableRow>): Double {
+        val node = nodeMap[instanceId] ?: return 0.0
+        node.editableRows.clear()
+        node.editableRows.addAll(rows)
+        return evaluateIncremental(listOf(instanceId))
+    }
+
+    fun connect(fromId: String, toId: String, toInputSlot: Int = -1): ConnectionResult {
         val fromNode = nodeMap[fromId] ?: return ConnectionResult.NodeNotFound(fromId)
         val toNode = nodeMap[toId] ?: return ConnectionResult.NodeNotFound(toId)
 
@@ -124,13 +196,55 @@ class DataflowGraph {
         }
 
         val fromType = fromNode.definition.outputType
-        val toType = toNode.definition.inputType
-        if (fromType == null || !fromType.isCompatibleWith(toType)) {
-            return ConnectionResult.TypeMismatch(fromType, toType)
+        val targetPorts = toNode.definition.inputPorts
+
+        if (targetPorts.isEmpty()) {
+            return if (toInputSlot <= 0) {
+                ConnectionResult.TypeMismatch(fromType, null, 0)
+            } else {
+                ConnectionResult.InvalidSlot(toId, toInputSlot)
+            }
         }
 
-        val existing = edgeList.firstOrNull { it.fromId == fromId && it.toId == toId }
-        if (existing != null) {
+        val resolvedSlot: Int
+        if (toInputSlot < 0) {
+            // Auto-select: prefer lowest unoccupied compatible slot
+            val freeCompatible = targetPorts.indices.firstOrNull { slot ->
+                fromType != null &&
+                    fromType.isCompatibleWith(targetPorts[slot]) &&
+                    incomingEdgeOf(toId, slot) == null
+            }
+            if (freeCompatible != null) {
+                resolvedSlot = freeCompatible
+            } else {
+                // Check if already connected from fromId on any slot
+                val already = incomingByNode[toId]?.firstOrNull { it.fromId == fromId }
+                if (already != null) {
+                    return ConnectionResult.AlreadyConnected(already)
+                }
+                val firstCompatible = targetPorts.indices.firstOrNull { slot ->
+                    fromType != null && fromType.isCompatibleWith(targetPorts[slot])
+                }
+                if (firstCompatible != null) {
+                    resolvedSlot = firstCompatible
+                } else {
+                    return ConnectionResult.TypeMismatch(fromType, targetPorts.firstOrNull(), 0)
+                }
+            }
+        } else {
+            if (toInputSlot >= targetPorts.size) {
+                return ConnectionResult.InvalidSlot(toId, toInputSlot)
+            }
+            resolvedSlot = toInputSlot
+        }
+
+        val toType = targetPorts[resolvedSlot]
+        if (fromType == null || !fromType.isCompatibleWith(toType)) {
+            return ConnectionResult.TypeMismatch(fromType, toType, resolvedSlot)
+        }
+
+        val existing = incomingEdgeOf(toId, resolvedSlot)
+        if (existing != null && existing.fromId == fromId) {
             return ConnectionResult.AlreadyConnected(existing)
         }
 
@@ -138,384 +252,371 @@ class DataflowGraph {
             return ConnectionResult.CycleDetected(fromId, toId)
         }
 
-        // Single-input port: replace any previous incoming edge on target node
-        edgeList.removeAll { it.toId == toId }
+        // Replace any existing edge occupying (toId, resolvedSlot)
+        if (existing != null) {
+            removeEdgeInternal(existing)
+        }
 
-        val resolvedPortType = if (fromType == PortType.ANY && toType != null) toType else fromType
-        val edge = GraphEdge(fromId = fromId, toId = toId, portType = resolvedPortType)
-        edgeList.add(edge)
-        hasEverHadInput.add(toId)
+        val edge = GraphEdge(
+            fromId = fromId,
+            toId = toId,
+            toInputSlot = resolvedSlot,
+            portType = fromType,
+        )
+        addEdgeInternal(edge)
+        everHadInputSlots.getOrPut(toId) { HashSet() }.add(resolvedSlot)
 
-        val evalMs = evaluate()
+        val evalMs = evaluateIncremental(listOf(toId))
         return ConnectionResult.Connected(edge, evalMs)
     }
 
-    fun disconnect(fromId: String, toId: String): Boolean {
-        val removed = edgeList.removeAll { it.fromId == fromId && it.toId == toId }
-        if (removed) {
-            evaluate()
+    fun disconnect(fromId: String, toId: String, toInputSlot: Int? = null): Boolean {
+        val toRemove = edgeList.filter { e ->
+            e.fromId == fromId && e.toId == toId && (toInputSlot == null || e.toInputSlot == toInputSlot)
         }
+        if (toRemove.isEmpty()) return false
+        for (e in toRemove) {
+            removeEdgeInternal(e)
+        }
+        evaluateIncremental(listOf(toId))
+        return true
+    }
+
+    fun detachCard(instanceId: String): List<GraphEdge> {
+        if (!nodeMap.containsKey(instanceId)) return emptyList()
+        val removed = edgeList.filter { it.fromId == instanceId || it.toId == instanceId }
+        if (removed.isEmpty()) return emptyList()
+
+        val dirtyRoots = LinkedHashSet<String>()
+        dirtyRoots.add(instanceId)
+        for (e in removed) {
+            if (e.fromId == instanceId) {
+                dirtyRoots.add(e.toId)
+            }
+            removeEdgeInternal(e)
+        }
+        evaluateIncremental(dirtyRoots)
         return removed
     }
 
-    fun disconnectAll(nodeId: String): Int {
-        val before = edgeList.size
-        edgeList.removeAll { it.fromId == nodeId || it.toId == nodeId }
-        val removed = before - edgeList.size
-        if (removed > 0) {
-            evaluate()
-        }
-        return removed
-    }
+    fun incomingEdgeOf(toId: String, slot: Int = 0): GraphEdge? =
+        incomingByNode[toId]?.firstOrNull { it.toInputSlot == slot }
 
-    fun evaluate(): Double {
+    fun incomingEdgesOf(toId: String): List<GraphEdge> =
+        incomingByNode[toId]?.sortedBy { it.toInputSlot }.orEmpty()
+
+    fun outgoingEdgesOf(fromId: String): List<GraphEdge> =
+        outgoingByNode[fromId]?.toList().orEmpty()
+
+    fun outputOf(instanceId: String): DataValue = outputMap[instanceId] ?: DataValue.Empty
+
+    fun evaluateIncremental(dirtyRoots: Collection<String>? = null): Double {
         val startNs = System.nanoTime()
-
-        val inDegree = HashMap<String, Int>(nodeMap.size * 2)
-        val adj = HashMap<String, MutableList<String>>(nodeMap.size * 2)
-        val incomingFrom = HashMap<String, String>(nodeMap.size * 2)
-
-        for (id in nodeMap.keys) {
-            inDegree[id] = 0
-            adj[id] = ArrayList(2)
-        }
-
-        for (edge in edgeList) {
-            if (nodeMap.containsKey(edge.fromId) && nodeMap.containsKey(edge.toId)) {
-                inDegree[edge.toId] = (inDegree[edge.toId] ?: 0) + 1
-                adj[edge.fromId]?.add(edge.toId)
-                incomingFrom[edge.toId] = edge.fromId
-                hasEverHadInput.add(edge.toId)
+        if (dirtyRoots == null) {
+            evaluateSubgraph(nodeMap.keys)
+        } else {
+            val affected = collectDownstreamSubgraph(dirtyRoots)
+            if (affected.isNotEmpty()) {
+                evaluateSubgraph(affected)
             }
         }
-
-        val queue = ArrayDeque<String>(nodeMap.size)
-        for ((id, deg) in inDegree) {
-            if (deg == 0) {
-                queue.addLast(id)
-            }
-        }
-
-        val nextOutputs = HashMap<String, DataValue>(nodeMap.size * 2)
-        while (queue.isNotEmpty()) {
-            val id = queue.removeFirst()
-            val node = nodeMap[id] ?: continue
-
-            val outVal: DataValue = if (node.definition.inputType == null) {
-                safeEvaluate(node.definition, DataValue.Empty, node.paramValue)
-            } else {
-                val upId = incomingFrom[id]
-                if (upId == null) {
-                    if (id in hasEverHadInput) DataValue.Stale else DataValue.Empty
-                } else {
-                    val upVal = nextOutputs[upId] ?: DataValue.Empty
-                    if (upVal is DataValue.Stale || upVal is DataValue.Empty) {
-                        DataValue.Stale
-                    } else {
-                        safeEvaluate(node.definition, upVal, node.paramValue)
-                    }
-                }
-            }
-            nextOutputs[id] = outVal
-
-            val neighbors = adj[id] ?: continue
-            for (nextId in neighbors) {
-                val rem = (inDegree[nextId] ?: 1) - 1
-                inDegree[nextId] = rem
-                if (rem == 0) {
-                    queue.addLast(nextId)
-                }
-            }
-        }
-
-        // Defensive fallback for any unvisited nodes (unreachable under DAG invariant)
-        for (id in nodeMap.keys) {
-            if (!nextOutputs.containsKey(id)) {
-                nextOutputs[id] = DataValue.Stale
-            }
-        }
-
-        outputMap.clear()
-        outputMap.putAll(nextOutputs)
-
         val elapsedMs = (System.nanoTime() - startNs) / 1_000_000.0
         lastEvalDurationMs = elapsedMs
         evalCount++
         return elapsedMs
     }
 
-    fun outputOf(instanceId: String): DataValue = outputMap[instanceId] ?: DataValue.Empty
-
-    fun incomingEdgeOf(instanceId: String): GraphEdge? =
-        edgeList.firstOrNull { it.toId == instanceId }
-
-    fun outgoingEdgesOf(instanceId: String): List<GraphEdge> =
-        edgeList.filter { it.fromId == instanceId }
-
-    fun foldChain(chainNodeIds: List<String>, customName: String): FoldResult {
-        val invalidReason = validateFoldChain(chainNodeIds)
-        if (invalidReason != null) {
-            return FoldResult.InvalidChain(invalidReason)
-        }
-
-        val chainSet = chainNodeIds.toSet()
-        val firstId = chainNodeIds.first()
-        val lastId = chainNodeIds.last()
-        val entryNode = nodeMap[firstId]!!
-        val exitNode = nodeMap[lastId]!!
-
-        val internalNodes = chainNodeIds.map { id ->
-            val n = nodeMap[id]!!
-            CardNodeSnapshot(
-                instanceId = n.instanceId,
-                definition = n.definition,
-                paramValue = n.paramValue,
-            )
-        }
-        val internalEdges = (0 until chainNodeIds.lastIndex).map { i ->
-            val u = chainNodeIds[i]
-            val v = chainNodeIds[i + 1]
-            edgeList.first { it.fromId == u && it.toId == v }
-        }
-
-        val extIn = edgeList.firstOrNull { it.toId == firstId && it.fromId !in chainSet }
-        val extOuts = edgeList.filter { it.fromId == lastId && it.toId !in chainSet }
-        val inheritedHadInput = (firstId in hasEverHadInput) || (extIn != null)
-
-        var foldedId: String
-        do {
-            foldedId = "folded_${++foldedCounter}"
-        } while (nodeMap.containsKey(foldedId))
-
-        val finalName = customName.trim().ifEmpty { "折叠卡$foldedCounter" }
-        val spec = FoldedCardSpec(
-            foldedId = foldedId,
-            name = finalName,
-            internalNodes = internalNodes,
-            internalEdges = internalEdges,
-            entryNodeId = firstId,
-            exitNodeId = lastId,
-        )
-
-        val capturedSteps = internalNodes.toList()
-        val foldedDef = CardDefinition(
-            id = "def_folded_${finalName}_${capturedSteps.joinToString("_") { it.definition.id }}",
-            title = finalName,
-            role = CardRole.FOLDED,
-            inputType = entryNode.definition.inputType,
-            outputType = exitNode.definition.outputType,
-            defaultParam = null,
-            evaluator = { input, _ ->
-                var current: DataValue = input
-                for ((idx, step) in capturedSteps.withIndex()) {
-                    if (idx == 0 && step.definition.inputType == null) {
-                        current = safeEvaluate(step.definition, DataValue.Empty, step.paramValue)
-                    } else {
-                        if (current is DataValue.Stale || current is DataValue.Empty) {
-                            current = DataValue.Stale
-                            break
-                        }
-                        current = safeEvaluate(step.definition, current, step.paramValue)
+    fun advanceLiveTime(deltaSeconds: Double): List<String> {
+        if (deltaSeconds <= 0.0) return emptyList()
+        val dirtyRoots = ArrayList<String>()
+        for (node in nodeMap.values) {
+            when (node.definition.id) {
+                CardCatalog.SRC_CLOCK -> {
+                    node.clockSeconds = round2(node.clockSeconds + deltaSeconds)
+                    dirtyRoots.add(node.instanceId)
+                }
+                CardCatalog.SRC_TIMER -> {
+                    if (node.secondaryParam >= 0.5) {
+                        val maxDur = node.paramValue.coerceAtLeast(1.0)
+                        node.clockSeconds = round2((node.clockSeconds + deltaSeconds).coerceAtMost(maxDur))
+                        dirtyRoots.add(node.instanceId)
                     }
                 }
-                current
-            },
-        )
+            }
+        }
+        if (dirtyRoots.isEmpty()) return emptyList()
 
-        val existingSavedIdx = savedFoldedList.indexOfFirst { it.title == finalName }
-        if (existingSavedIdx >= 0) {
-            savedFoldedList[existingSavedIdx] = foldedDef
+        val startNs = System.nanoTime()
+        val affected = collectDownstreamSubgraph(dirtyRoots)
+        val evaluatedOrder = evaluateSubgraph(affected)
+        val elapsedMs = (System.nanoTime() - startNs) / 1_000_000.0
+        lastEvalDurationMs = elapsedMs
+        evalCount++
+        return evaluatedOrder
+    }
+
+    fun collapseToLuBanLock(
+        memberNodeIds: List<String>,
+        name: String = "八卡鲁班锁",
+        shelfX: Float = -0.58f,
+        shelfY: Float = -0.10f,
+    ): Boolean {
+        val uniqueIds = memberNodeIds.distinct()
+        if (uniqueIds.size < 2) return false
+        if (!uniqueIds.all { nodeMap.containsKey(it) }) return false
+
+        val lockId = "luban_${++lockCounter}"
+        luBanLock = LuBanLockState(
+            lockId = lockId,
+            name = name.trim().ifEmpty { "八卡鲁班锁" },
+            memberNodeIds = uniqueIds,
+            isCollapsed = true,
+            shelfX = shelfX,
+            shelfY = shelfY,
+        )
+        return true
+    }
+
+    fun expandLuBanLock(): List<String> {
+        val restored = luBanLock?.memberNodeIds ?: return emptyList()
+        luBanLock = null
+        return restored
+    }
+
+    internal fun restoreLuBanLockState(lock: LuBanLockState?) {
+        if (lock == null || !lock.isCollapsed) {
+            luBanLock = null
+            return
+        }
+        val validIds = lock.memberNodeIds.distinct().filter { nodeMap.containsKey(it) }
+        if (validIds.size >= 2) {
+            luBanLock = lock.copy(memberNodeIds = validIds, isCollapsed = true)
         } else {
-            savedFoldedList.add(foldedDef)
+            luBanLock = null
         }
-
-        // Remove original nodes and all incident edges
-        edgeList.removeAll { it.fromId in chainSet || it.toId in chainSet }
-        for (id in chainNodeIds) {
-            nodeMap.remove(id)
-            outputMap.remove(id)
-            hasEverHadInput.remove(id)
-        }
-
-        val foldedNode = CardNode(
-            instanceId = foldedId,
-            definition = foldedDef,
-            paramValue = 0.0,
-            foldedSpec = spec,
-        )
-        nodeMap[foldedId] = foldedNode
-        if (inheritedHadInput) {
-            hasEverHadInput.add(foldedId)
-        }
-
-        if (extIn != null) {
-            edgeList.add(GraphEdge(fromId = extIn.fromId, toId = foldedId, portType = extIn.portType))
-        }
-        for (eo in extOuts) {
-            edgeList.add(GraphEdge(fromId = foldedId, toId = eo.toId, portType = eo.portType))
-        }
-
-        val evalMs = evaluate()
-        return FoldResult.Success(
-            foldedNode = foldedNode,
-            replacedIds = chainNodeIds.toList(),
-            evalDurationMs = evalMs,
-        )
     }
 
-    fun unfoldCard(foldedId: String): UnfoldResult {
-        val foldedNode = nodeMap[foldedId]
-        val spec = foldedNode?.foldedSpec ?: return UnfoldResult.NotFolded(foldedId)
+    fun findLuBanCandidateNodes(): List<String> {
+        if (nodeMap.size < 2 || edgeList.isEmpty()) return emptyList()
 
-        val extIn = edgeList.firstOrNull { it.toId == foldedId }
-        val extOuts = edgeList.filter { it.fromId == foldedId }
-        val hadInput = (foldedId in hasEverHadInput) || (extIn != null)
+        // Keep connected SINK_POSTER outside on the wall so it remains a live room display
+        val excludedPosterIds = nodeMap.values
+            .filter { n ->
+                n.definition.id == CardCatalog.SINK_POSTER &&
+                    incomingByNode[n.instanceId]?.isNotEmpty() == true
+            }
+            .map { it.instanceId }
+            .toSet()
 
-        // Remove folded node and its incident edges
-        edgeList.removeAll { it.fromId == foldedId || it.toId == foldedId }
-        nodeMap.remove(foldedId)
-        outputMap.remove(foldedId)
-        hasEverHadInput.remove(foldedId)
+        val pool = nodeMap.keys.filterNot { it in excludedPosterIds }.toSet()
+        val effectivePool = if (pool.size >= 2) pool else nodeMap.keys.toSet()
 
-        val restoredNodes = ArrayList<CardNode>(spec.internalNodes.size)
-        for (snap in spec.internalNodes) {
-            val restored = CardNode(
-                instanceId = snap.instanceId,
-                definition = snap.definition,
-                paramValue = snap.paramValue,
-                foldedSpec = null,
-            )
-            nodeMap[restored.instanceId] = restored
-            restoredNodes.add(restored)
+        // Build undirected adjacency within effectivePool to find largest connected component
+        val undir = HashMap<String, ArrayList<String>>(effectivePool.size * 2)
+        for (id in effectivePool) {
+            undir[id] = ArrayList(2)
         }
-
-        if (hadInput) {
-            hasEverHadInput.add(spec.entryNodeId)
-        }
-
-        for (ie in spec.internalEdges) {
-            edgeList.add(ie)
-        }
-
-        if (extIn != null) {
-            edgeList.add(GraphEdge(fromId = extIn.fromId, toId = spec.entryNodeId, portType = extIn.portType))
-        }
-        for (eo in extOuts) {
-            edgeList.add(GraphEdge(fromId = spec.exitNodeId, toId = eo.toId, portType = eo.portType))
-        }
-
-        val evalMs = evaluate()
-        return UnfoldResult.Success(
-            restoredNodes = restoredNodes,
-            restoredEdges = spec.internalEdges.toList(),
-            evalDurationMs = evalMs,
-        )
-    }
-
-    fun findFoldableChain(): List<String>? {
-        val outMap = HashMap<String, MutableList<String>>(nodeMap.size * 2)
         for (e in edgeList) {
-            outMap.getOrPut(e.fromId) { ArrayList(2) }.add(e.toId)
+            if (e.fromId in effectivePool && e.toId in effectivePool) {
+                undir[e.fromId]?.add(e.toId)
+                undir[e.toId]?.add(e.fromId)
+            }
         }
 
-        val candidates = ArrayList<List<String>>()
-        val path = ArrayList<String>(4)
-
-        fun dfs(current: String) {
-            if (path.size in 2..4) {
-                if (validateFoldChain(path) == null) {
-                    candidates.add(path.toList())
+        val visited = HashSet<String>()
+        var bestComponent: List<String> = emptyList()
+        for (id in effectivePool) {
+            if (id in visited || undir[id].isNullOrEmpty()) continue
+            val comp = ArrayList<String>()
+            val q = ArrayDeque<String>()
+            visited.add(id)
+            q.addLast(id)
+            while (q.isNotEmpty()) {
+                val cur = q.removeFirst()
+                comp.add(cur)
+                for (nxt in undir[cur].orEmpty()) {
+                    if (visited.add(nxt)) {
+                        q.addLast(nxt)
+                    }
                 }
             }
-            if (path.size == 4) return
-            val nexts = outMap[current] ?: return
-            for (nxt in nexts) {
-                if (nxt !in path) {
-                    path.add(nxt)
-                    dfs(nxt)
-                    path.removeAt(path.lastIndex)
+            if (comp.size > bestComponent.size) {
+                bestComponent = comp
+            }
+        }
+
+        if (bestComponent.size < 2) return emptyList()
+        val ordered = topologicalOrder(bestComponent.toSet())
+        return if (ordered.size > 8) ordered.take(8) else ordered
+    }
+
+    fun computeStateHash(): String {
+        val sb = StringBuilder(512)
+        sb.append("SUNMAO_GRAPH_V2\n")
+
+        val sortedNodes = nodeMap.values.sortedBy { it.instanceId }
+        for (n in sortedNodes) {
+            sb.append("N:")
+                .append(n.instanceId).append('|')
+                .append(n.definition.id).append('|')
+                .append(canonDouble2(n.paramValue)).append('|')
+                .append(canonDouble2(n.secondaryParam)).append('|')
+                .append(canonDouble2(n.clockSeconds)).append('|')
+            for ((idx, row) in n.editableRows.withIndex()) {
+                if (idx > 0) sb.append(';')
+                sb.append(row.item).append(',').append(row.category).append(',').append(canonDouble2(row.amount))
+            }
+            sb.append('\n')
+        }
+
+        val sortedEdges = edgeList.sortedWith(
+            compareBy<GraphEdge>({ it.fromId }, { it.toId }, { it.toInputSlot }, { it.portType.name }),
+        )
+        for (e in sortedEdges) {
+            sb.append("E:")
+                .append(e.fromId).append("->")
+                .append(e.toId).append(':')
+                .append(e.toInputSlot).append(':')
+                .append(e.portType.name).append('\n')
+        }
+
+        val lock = luBanLock
+        if (lock == null) {
+            sb.append("L:null\n")
+        } else {
+            sb.append("L:")
+                .append(lock.lockId).append('|')
+                .append(lock.name).append('|')
+                .append(lock.isCollapsed).append('|')
+                .append(canonFloat4(lock.shelfX)).append('|')
+                .append(canonFloat4(lock.shelfY)).append('|')
+                .append(lock.memberNodeIds.joinToString(","))
+                .append('\n')
+        }
+
+        return sha256Hex(sb.toString())
+    }
+
+    // ---- Internal evaluation & graph helpers ----
+
+    private fun addEdgeInternal(edge: GraphEdge) {
+        edgeList.add(edge)
+        incomingByNode.getOrPut(edge.toId) { ArrayList(2) }.add(edge)
+        outgoingByNode.getOrPut(edge.fromId) { ArrayList(2) }.add(edge)
+    }
+
+    private fun removeEdgeInternal(edge: GraphEdge) {
+        edgeList.remove(edge)
+        incomingByNode[edge.toId]?.remove(edge)
+        outgoingByNode[edge.fromId]?.remove(edge)
+    }
+
+    private fun collectDownstreamSubgraph(roots: Collection<String>): LinkedHashSet<String> {
+        val affected = LinkedHashSet<String>()
+        val queue = ArrayDeque<String>()
+        for (root in roots) {
+            if (nodeMap.containsKey(root) && affected.add(root)) {
+                queue.addLast(root)
+            }
+        }
+        while (queue.isNotEmpty()) {
+            val cur = queue.removeFirst()
+            val outs = outgoingByNode[cur] ?: continue
+            for (e in outs) {
+                if (nodeMap.containsKey(e.toId) && affected.add(e.toId)) {
+                    queue.addLast(e.toId)
+                }
+            }
+        }
+        return affected
+    }
+
+    private fun topologicalOrder(subset: Set<String>): List<String> {
+        val inDegree = HashMap<String, Int>(subset.size * 2)
+        for (id in subset) {
+            inDegree[id] = 0
+        }
+        for (id in subset) {
+            val outs = outgoingByNode[id] ?: continue
+            for (e in outs) {
+                if (e.toId in subset) {
+                    inDegree[e.toId] = (inDegree[e.toId] ?: 0) + 1
                 }
             }
         }
 
-        for (startId in nodeMap.keys) {
-            path.clear()
-            path.add(startId)
-            dfs(startId)
+        val queue = ArrayDeque<String>(subset.size)
+        for (id in subset) {
+            if ((inDegree[id] ?: 0) == 0) {
+                queue.addLast(id)
+            }
         }
 
-        if (candidates.isEmpty()) return null
-
-        return candidates.minByOrNull { chain -> scoreFoldCandidate(chain) }
+        val ordered = ArrayList<String>(subset.size)
+        while (queue.isNotEmpty()) {
+            val id = queue.removeFirst()
+            ordered.add(id)
+            val outs = outgoingByNode[id] ?: continue
+            for (e in outs) {
+                if (e.toId in subset) {
+                    val rem = (inDegree[e.toId] ?: 1) - 1
+                    inDegree[e.toId] = rem
+                    if (rem == 0) {
+                        queue.addLast(e.toId)
+                    }
+                }
+            }
+        }
+        return ordered
     }
 
-    fun findFoldedCardId(): String? =
-        nodeMap.values.firstOrNull { it.isFolded }?.instanceId
-
-    fun clear(clearSavedFolded: Boolean = false) {
-        nodeMap.clear()
-        edgeList.clear()
-        outputMap.clear()
-        hasEverHadInput.clear()
-        if (clearSavedFolded) {
-            savedFoldedList.clear()
+    private fun evaluateSubgraph(subset: Set<String>): List<String> {
+        val order = topologicalOrder(subset)
+        for (id in order) {
+            val node = nodeMap[id] ?: continue
+            outputMap[id] = evaluateSingleNode(node)
         }
-        lastEvalDurationMs = 0.0
+        // Defensive fallback for any unvisited nodes (unreachable under DAG invariant)
+        if (order.size < subset.size) {
+            val visited = order.toHashSet()
+            for (id in subset) {
+                if (id !in visited) {
+                    outputMap[id] = DataValue.Stale
+                }
+            }
+        }
+        return order
     }
 
-    // ---- Internal helpers ----
-
-    private fun validateFoldChain(chainNodeIds: List<String>): String? {
-        if (chainNodeIds.size !in 2..4) {
-            return "折叠链长度需为 2~4 张卡片"
-        }
-        val chainSet = chainNodeIds.toSet()
-        if (chainSet.size != chainNodeIds.size) {
-            return "折叠链包含重复卡片"
-        }
-        for (id in chainNodeIds) {
-            if (!nodeMap.containsKey(id)) {
-                return "卡片不存在：$id"
-            }
-        }
-        for (i in 0 until chainNodeIds.lastIndex) {
-            val u = chainNodeIds[i]
-            val v = chainNodeIds[i + 1]
-            if (edgeList.none { it.fromId == u && it.toId == v }) {
-                return "卡片未按顺序首尾相连"
-            }
+    private fun evaluateSingleNode(node: CardNode): DataValue {
+        val ports = node.definition.inputPorts
+        if (ports.isEmpty()) {
+            return safeEvaluate(node.definition, emptyList(), node.toLiveState())
         }
 
-        val firstId = chainNodeIds.first()
-        val lastId = chainNodeIds.last()
-        for (e in edgeList) {
-            if (e.toId in chainSet && e.toId != firstId && e.fromId !in chainSet) {
-                return "链内中间卡片存在外部输入"
-            }
-            if (e.fromId in chainSet && e.fromId != lastId && e.toId !in chainSet) {
-                return "链内中间卡片存在外部输出"
-            }
-        }
-        return null
-    }
+        val incEdges = incomingByNode[node.instanceId]
+        val hadSlots = everHadInputSlots[node.instanceId]
+        val inputs = ArrayList<DataValue>(ports.size)
+        var anyStale = false
+        var allEmpty = true
 
-    private fun scoreFoldCandidate(chain: List<String>): Int {
-        val roles = chain.map { nodeMap[it]!!.definition.role }
-        val hasFolded = chain.any { nodeMap[it]!!.isFolded }
-        val allTransforms = roles.all { it == CardRole.TRANSFORM }
-        val sourcePlusTransforms = roles.first() == CardRole.SOURCE &&
-            roles.drop(1).all { it == CardRole.TRANSFORM }
-
-        val baseTier = when {
-            allTransforms && chain.size == 3 -> 0
-            allTransforms && chain.size == 2 -> 10
-            sourcePlusTransforms && chain.size == 3 -> 20
-            allTransforms && chain.size == 4 -> 30
-            chain.size == 3 -> 40
-            chain.size == 2 -> 50
-            else -> 60
+        for (slot in ports.indices) {
+            val edge = incEdges?.firstOrNull { it.toInputSlot == slot }
+            val v: DataValue = if (edge != null) {
+                outputMap[edge.fromId] ?: DataValue.Empty
+            } else if (hadSlots != null && slot in hadSlots) {
+                DataValue.Stale
+            } else {
+                DataValue.Empty
+            }
+            if (v is DataValue.Stale) anyStale = true
+            if (v !is DataValue.Empty) allEmpty = false
+            inputs.add(v)
         }
-        return baseTier + if (hasFolded) 100 else 0
+
+        if (anyStale) return DataValue.Stale
+        if (allEmpty) return DataValue.Empty
+        return safeEvaluate(node.definition, inputs, node.toLiveState())
     }
 
     private fun isReachable(startId: String, targetId: String): Boolean {
@@ -527,12 +628,11 @@ class DataflowGraph {
 
         while (queue.isNotEmpty()) {
             val cur = queue.removeFirst()
-            for (e in edgeList) {
-                if (e.fromId == cur) {
-                    if (e.toId == targetId) return true
-                    if (visited.add(e.toId)) {
-                        queue.addLast(e.toId)
-                    }
+            val outs = outgoingByNode[cur] ?: continue
+            for (e in outs) {
+                if (e.toId == targetId) return true
+                if (visited.add(e.toId)) {
+                    queue.addLast(e.toId)
                 }
             }
         }
@@ -541,13 +641,52 @@ class DataflowGraph {
 
     private fun safeEvaluate(
         definition: CardDefinition,
-        input: DataValue,
-        paramValue: Double,
+        inputs: List<DataValue>,
+        state: CardLiveState,
     ): DataValue {
         return try {
-            definition.evaluator(input, paramValue)
+            definition.evaluator(inputs, state)
         } catch (_: Throwable) {
             DataValue.Stale
+        }
+    }
+
+    companion object {
+        internal fun round2(v: Double): Double = round(v * 100.0) / 100.0
+
+        internal fun canonDouble2(v: Double): String {
+            if (!v.isFinite()) return "0.00"
+            val scaled = round(v * 100.0).toLong()
+            if (scaled == 0L) return "0.00"
+            val sign = if (scaled < 0L) "-" else ""
+            val absScaled = abs(scaled)
+            val whole = absScaled / 100L
+            val frac = absScaled % 100L
+            return "$sign$whole.${frac.toString().padStart(2, '0')}"
+        }
+
+        internal fun canonFloat4(v: Float): String {
+            if (!v.isFinite()) return "0.0000"
+            val scaled = round(v.toDouble() * 10000.0).toLong()
+            if (scaled == 0L) return "0.0000"
+            val sign = if (scaled < 0L) "-" else ""
+            val absScaled = abs(scaled)
+            val whole = absScaled / 10000L
+            val frac = absScaled % 10000L
+            return "$sign$whole.${frac.toString().padStart(4, '0')}"
+        }
+
+        internal fun sha256Hex(input: String): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+            val bytes = digest.digest(input.toByteArray(Charsets.UTF_8))
+            val hex = CharArray(bytes.size * 2)
+            val chars = "0123456789abcdef"
+            for (i in bytes.indices) {
+                val b = bytes[i].toInt() and 0xFF
+                hex[i * 2] = chars[b ushr 4]
+                hex[i * 2 + 1] = chars[b and 0x0F]
+            }
+            return String(hex)
         }
     }
 }

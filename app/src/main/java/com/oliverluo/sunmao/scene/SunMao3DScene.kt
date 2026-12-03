@@ -6,6 +6,7 @@ import com.oliverluo.spatialkit.PanelRig
 import com.oliverluo.spatialkit.SpatialProbe
 import com.oliverluo.sunmao.graph.GraphEdge
 import com.oliverluo.sunmao.graph.PortType
+import com.pico.spatial.core.ecs.AccessibilityComponent
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.ModelEntity
@@ -17,163 +18,271 @@ import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.EulerAngles
 import com.pico.spatial.core.math.Vector3
 import kotlin.math.PI
-import kotlin.math.cos
+import kotlin.math.atan2
+import kotlin.math.hypot
 import kotlin.math.sin
 
-const val CARD_WIDTH_M: Float = 0.34f
-const val CARD_HEIGHT_M: Float = 0.26f
-const val HERO_POSTER_SCALE: Float = 1.35f
-const val TRAY_CARD_SCALE: Float = 0.70f
-const val DETACH_CARD_SCALE: Float = 1.08f
-const val MAX_CARD_SLOTS: Int = 8
-const val PARTICLE_POOL_CAPACITY: Int = 24
-const val BURST_POOL_CAPACITY: Int = 8
-const val SEAM_BEAM_POOL_CAPACITY: Int = 8
+const val CARD_WIDTH_M: Float = 0.27f
+const val CARD_HEIGHT_M: Float = 0.21f
+const val MAX_CARD_SLOTS: Int = 12
+const val CONDUIT_POOL_CAPACITY: Int = 16
+const val PULSE_BEAD_POOL_CAPACITY: Int = 16
+const val TWO_INPUT_SLOT_OFFSET_Y: Float = 0.048f
 
 /**
- * Owns all sculpted 3D spatial joinery and particle effects for P4 SunMao:
- * - Bold (>= 4.2cm–9.2cm profile, >= 40px screenshot presence) metallic (0.8) + emissive 3D male tenons
- *   and recessed female mortise notches per PortType:
- *     TABLE  = Square Golden Tenon & U-Notch Mortise (#FFC53D)
- *     VISUAL = Diamond Purple Tenon & V-Chevron Mortise (#A070FF)
- *     NUMBER = Round Cyan-Blue Sphere Tenon & Ring Socket (#38BDF8)
- *     TEXT   = Emerald Twin-Ridge Tenon & Center Clasp (#10B981)
- * - Physical 6mm slide-into-slot interlock animation on magnetic snap + data-colored particle burst
- * - Breathing Crimson (#FF5A4D) glow on stale/disconnected sockets and repulsion flashes
- * - Bounded EntityPools for glowing seam beams (<=8), flowing particles (<=24), and snap bursts (<=8)
+ * Zero-allocation 3D spatial joinery, DAG wire conduits, and palm-sized Lu Ban Lock renderer.
+ * Every 3D entity is pre-allocated once during attachToScene() — zero allocations during drag,
+ * snap, evaluation pulse, or Lu Ban Lock folding/unfolding.
+ *
+ * Three unmistakable sculpted wood/metal tenon shapes:
+ * - TABLE  = Gold Square Tenon & Recessed U-Notch Mortise (#FFC53D)
+ * - IMAGE  = Amethyst Diamond Tenon & V-Chevron Mortise (#A070FF)
+ * - NUMBER = Cyan Round Dowel Tenon & Ring Socket (#38BDF8)
  */
 class SunMao3DScene(
     private val board: BoardSpec,
 ) {
     private class SlotConnectors(
-        val leftRoot: Entity,
+        val leftSlot0Root: Entity,
+        val leftSlot1Root: Entity,
         val rightRoot: Entity,
-        val leftByType: Map<PortType, Entity>,
+        val leftSlot0ByType: Map<PortType, Entity>,
+        val leftSlot1ByType: Map<PortType, Entity>,
         val rightByType: Map<PortType, Entity>,
         val leftCrimsonHalo: Entity,
         val rightCrimsonHalo: Entity,
         var mismatchLeftTimer: Float = 0f,
         var mismatchRightTimer: Float = 0f,
         var isStaleSocket: Boolean = false,
+        var isTwoInput: Boolean = false,
         var rightInterlockSlide: Float = 0f,
     )
 
-    private data class ActiveSnapBurst(
-        val worldX: Float,
-        val worldY: Float,
-        val worldZ: Float,
-        val portType: PortType,
-        var elapsed: Float = 0f,
-        val duration: Float = 0.48f,
+    private class LuBanBurrRig(
+        val root: Entity,
+        val xPairA: Entity,
+        val xPairB: Entity,
+        val yPairA: Entity,
+        val yPairB: Entity,
+        val zPairA: Entity,
+        val zPairB: Entity,
+        val heartCore: Entity,
     )
 
     private var rootEntity: Entity? = null
     private val slotConnectors = arrayOfNulls<SlotConnectors>(MAX_CARD_SLOTS)
-    private var seamBeamPool: EntityPool? = null
-    private var particlePool: EntityPool? = null
-    private var burstPool: EntityPool? = null
+    private var conduitPool: EntityPool? = null
+    private var pulseBeadPool: EntityPool? = null
+    private var luBanRig: LuBanBurrRig? = null
+    private var luBanTetherEntity: Entity? = null
 
-    // Held open for runtime material switching on pooled beams & particles; closed in dispose()
+    // Shared runtime-swapped luminous materials; closed in dispose()
     private val activeTypeMaterials = HashMap<PortType, UnlitMaterial>()
-    private val activeBeamEntities = ArrayList<Entity>(SEAM_BEAM_POOL_CAPACITY)
-    private val activeParticleEntities = ArrayList<Entity>(PARTICLE_POOL_CAPACITY)
-    private val activeBurstEntities = ArrayList<Entity>(BURST_POOL_CAPACITY)
-    private var currentBurst: ActiveSnapBurst? = null
+    private val activeConduits = ArrayList<Entity>(CONDUIT_POOL_CAPACITY)
+    private val activePulseBeads = ArrayList<Entity>(PULSE_BEAD_POOL_CAPACITY)
 
     private var elapsedTime: Float = 0f
-    private var flowPhase: Float = 0f
-    private var lastWatermarkLogCount: Int = -1
-    private var lastParticlePeak: Int = -1
+    private var pulsePhase: Float = 0f
+    private var lockHeartPulse: Float = 0f
+    private var lastWatermarkCount: Int = -1
 
-    fun attachToScene(root: Entity, slotEntities: List<Entity>) {
+    fun attachToScene(root: Entity, slotEntities: List<Entity>): Entity {
         rootEntity = root
         val halfW = CARD_WIDTH_M * 0.5f
 
-        // ---- Sculpted 3D Mortise & Tenon Meshes (closed immediately after entity creation) ----
-        // TABLE: Golden Square Male Tenon + Deep Recessed U-Notch Female Mortise
-        val tableFlangeMesh = MeshResource.createBox(Vector3(0.012f, 0.094f, 0.024f), cornerRadius = 0.003f)
-        val tableTenonMesh = MeshResource.createBox(Vector3(0.038f, 0.052f, 0.024f), cornerRadius = 0.004f)
-        val tableCoreGlowMesh = MeshResource.createBox(Vector3(0.032f, 0.022f, 0.027f), cornerRadius = 0.003f)
-        val tableJawMesh = MeshResource.createBox(Vector3(0.036f, 0.024f, 0.024f), cornerRadius = 0.003f)
-        val tableRecessMesh = MeshResource.createBox(Vector3(0.016f, 0.062f, 0.018f), cornerRadius = 0.002f)
+        // ---- Sculpted Wood & Metallic Joinery Meshes (closed immediately after building) ----
+        // TABLE: Square Golden Tenon + Recessed U-Notch Mortise
+        val tableFlangeMesh = MeshResource.createBox(Vector3(0.012f, 0.082f, 0.022f), cornerRadius = 0.003f)
+        val tableTenonMesh = MeshResource.createBox(Vector3(0.036f, 0.044f, 0.022f), cornerRadius = 0.004f)
+        val tableInlayMesh = MeshResource.createBox(Vector3(0.028f, 0.016f, 0.025f), cornerRadius = 0.002f)
+        val tableJawMesh = MeshResource.createBox(Vector3(0.032f, 0.020f, 0.022f), cornerRadius = 0.003f)
+        val tableRecessMesh = MeshResource.createBox(Vector3(0.014f, 0.052f, 0.016f), cornerRadius = 0.002f)
 
-        // VISUAL: Purple Diamond Male Tenon + Recessed V-Chevron Female Mortise
-        val visualDiamondMesh = MeshResource.createBox(Vector3(0.044f, 0.044f, 0.024f), cornerRadius = 0.004f)
-        val visualCoreMesh = MeshResource.createBox(Vector3(0.024f, 0.024f, 0.028f), cornerRadius = 0.003f)
-        val visualJawWingMesh = MeshResource.createBox(Vector3(0.042f, 0.015f, 0.024f), cornerRadius = 0.003f)
-        val visualPocketMesh = MeshResource.createBox(Vector3(0.022f, 0.022f, 0.018f), cornerRadius = 0.002f)
+        // IMAGE: Amethyst Diamond Tenon + Recessed V-Chevron Mortise
+        val imageDiamondMesh = MeshResource.createBox(Vector3(0.038f, 0.038f, 0.022f), cornerRadius = 0.004f)
+        val imageCoreMesh = MeshResource.createBox(Vector3(0.020f, 0.020f, 0.026f), cornerRadius = 0.002f)
+        val imageJawWingMesh = MeshResource.createBox(Vector3(0.036f, 0.014f, 0.022f), cornerRadius = 0.003f)
+        val imagePocketMesh = MeshResource.createBox(Vector3(0.020f, 0.020f, 0.016f), cornerRadius = 0.002f)
 
-        // NUMBER: Cyan-Blue Round Sphere Tenon + Sculpted Ring Female Socket
-        val numberBallMesh = MeshResource.createSphere(0.024f)
-        val numberStemMesh = MeshResource.createCylinder(0.024f, 0.010f)
-        val numberBeltMesh = MeshResource.createTorus(0.020f, 0.0045f)
-        val numberSocketRingMesh = MeshResource.createTorus(0.028f, 0.009f)
-        val numberSocketWellMesh = MeshResource.createCylinder(0.016f, 0.021f)
+        // NUMBER: Cyan Round Dowel Tenon + Sculpted Ring Socket
+        val numberBallMesh = MeshResource.createSphere(0.021f)
+        val numberStemMesh = MeshResource.createCylinder(0.022f, 0.009f)
+        val numberBeltMesh = MeshResource.createTorus(0.018f, 0.004f)
+        val numberSocketRingMesh = MeshResource.createTorus(0.024f, 0.008f)
+        val numberSocketWellMesh = MeshResource.createCylinder(0.014f, 0.018f)
 
-        // TEXT: Emerald Twin-Ridge Tenon + Recessed Center Clasp Mortise
-        val textRidgeMesh = MeshResource.createBox(Vector3(0.036f, 0.018f, 0.022f), cornerRadius = 0.003f)
-        val textClaspMesh = MeshResource.createBox(Vector3(0.028f, 0.030f, 0.022f), cornerRadius = 0.003f)
-        val textGuideMesh = MeshResource.createBox(Vector3(0.024f, 0.010f, 0.020f), cornerRadius = 0.002f)
+        // Crimson (#FF5A4D) Stale / Repulsion Halo
+        val crimsonRingMesh = MeshResource.createTorus(0.028f, 0.0065f)
+        val crimsonCoreMesh = MeshResource.createSphere(0.015f)
 
-        // Crimson (#FF5A4D) Stale / Repulsion Breathing Halo
-        val crimsonRingMesh = MeshResource.createTorus(0.032f, 0.007f)
-        val crimsonCoreMesh = MeshResource.createSphere(0.018f)
-
-        // ---- Metallic (0.8) + Strong Emissive PBR Materials + Bright Core Materials ----
+        // ---- Hardwood + Brushed Metallic PBR Materials ----
         val obsidianRecessMat = PhysicallyBasedMaterial.create().apply {
             setBaseColor(Color4(0.055f, 0.067f, 0.086f, 1.0f))
             setRoughness(0.55f)
-            setMetallic(0.25f)
+            setMetallic(0.20f)
         }
         val crimsonMat = UnlitMaterial.create().apply {
-            setBaseColor(Color4(1.0f, 0.353f, 0.302f, 1.0f)) // #FF5A4D
+            setBaseColor(Color4(1.0f, 0.353f, 0.302f, 1.0f))
         }
         val pbrMats = PortType.entries.associateWith { pt ->
             PhysicallyBasedMaterial.create().apply {
                 setBaseColor(Color4(pt.r, pt.g, pt.b, 1.0f))
-                // High emissive radiance (1.6x perceived punch against obsidian smoked glass)
                 setEmissiveColor(
                     Color4(
-                        (pt.r * 0.95f).coerceAtMost(1f),
-                        (pt.g * 0.95f).coerceAtMost(1f),
-                        (pt.b * 0.95f).coerceAtMost(1f),
+                        (pt.r * 0.72f).coerceAtMost(1f),
+                        (pt.g * 0.72f).coerceAtMost(1f),
+                        (pt.b * 0.72f).coerceAtMost(1f),
                         1.0f,
                     )
                 )
-                setRoughness(0.20f)
-                setMetallic(0.80f)
+                setRoughness(0.24f)
+                setMetallic(0.72f)
             }
         }
         val coreGlowMats = PortType.entries.associateWith { pt ->
             UnlitMaterial.create().apply {
                 setBaseColor(
                     Color4(
-                        (pt.r + 0.28f).coerceAtMost(1f),
-                        (pt.g + 0.28f).coerceAtMost(1f),
-                        (pt.b + 0.28f).coerceAtMost(1f),
+                        (pt.r + 0.25f).coerceAtMost(1f),
+                        (pt.g + 0.25f).coerceAtMost(1f),
+                        (pt.b + 0.25f).coerceAtMost(1f),
                         1.0f,
                     )
                 )
             }
         }
 
+        fun buildLeftMortises(prefix: String, parent: Entity): Map<PortType, Entity> {
+            val map = HashMap<PortType, Entity>()
+
+            // TABLE U-Notch
+            val tableMat = pbrMats.getValue(PortType.TABLE)
+            val tableCore = coreGlowMats.getValue(PortType.TABLE)
+            val tableLeft = Entity().apply {
+                setName("${prefix}_TABLE")
+                enabled = false
+                addChild(ModelEntity(tableRecessMesh, obsidianRecessMat).apply {
+                    components.get<TransformComponent>()?.position = Vector3(-0.004f, 0f, -0.002f)
+                })
+                addChild(ModelEntity(tableJawMesh, tableMat).apply {
+                    components.get<TransformComponent>()?.position = Vector3(-0.013f, 0.034f, 0f)
+                })
+                addChild(ModelEntity(tableJawMesh, tableMat).apply {
+                    components.get<TransformComponent>()?.position = Vector3(-0.013f, -0.034f, 0f)
+                })
+                addChild(ModelEntity(tableInlayMesh, tableCore).apply {
+                    components.get<TransformComponent>()?.apply {
+                        position = Vector3(-0.015f, 0.034f, 0.002f)
+                        scaleVector = Vector3(0.8f, 0.35f, 0.9f)
+                    }
+                })
+                addChild(ModelEntity(tableInlayMesh, tableCore).apply {
+                    components.get<TransformComponent>()?.apply {
+                        position = Vector3(-0.015f, -0.034f, 0.002f)
+                        scaleVector = Vector3(0.8f, 0.35f, 0.9f)
+                    }
+                })
+            }
+            parent.addChild(tableLeft)
+            map[PortType.TABLE] = tableLeft
+
+            // IMAGE V-Chevron
+            val imgMat = pbrMats.getValue(PortType.IMAGE)
+            val imgCore = coreGlowMats.getValue(PortType.IMAGE)
+            val imgLeft = Entity().apply {
+                setName("${prefix}_IMAGE")
+                enabled = false
+                addChild(ModelEntity(imagePocketMesh, obsidianRecessMat).apply {
+                    components.get<TransformComponent>()?.apply {
+                        position = Vector3(-0.004f, 0f, -0.002f)
+                        eulerAngles = EulerAngles(0f, 0f, 45f)
+                    }
+                })
+                addChild(ModelEntity(imageJawWingMesh, imgMat).apply {
+                    components.get<TransformComponent>()?.apply {
+                        position = Vector3(-0.013f, 0.020f, 0f)
+                        eulerAngles = EulerAngles(0f, 0f, 45f)
+                    }
+                })
+                addChild(ModelEntity(imageJawWingMesh, imgMat).apply {
+                    components.get<TransformComponent>()?.apply {
+                        position = Vector3(-0.013f, -0.020f, 0f)
+                        eulerAngles = EulerAngles(0f, 0f, -45f)
+                    }
+                })
+                addChild(ModelEntity(imageCoreMesh, imgCore).apply {
+                    components.get<TransformComponent>()?.apply {
+                        position = Vector3(-0.016f, 0.021f, 0.002f)
+                        eulerAngles = EulerAngles(0f, 0f, 45f)
+                        scaleVector = Vector3(0.75f, 0.32f, 0.9f)
+                    }
+                })
+                addChild(ModelEntity(imageCoreMesh, imgCore).apply {
+                    components.get<TransformComponent>()?.apply {
+                        position = Vector3(-0.016f, -0.021f, 0.002f)
+                        eulerAngles = EulerAngles(0f, 0f, -45f)
+                        scaleVector = Vector3(0.75f, 0.32f, 0.9f)
+                    }
+                })
+            }
+            parent.addChild(imgLeft)
+            map[PortType.IMAGE] = imgLeft
+
+            // NUMBER Round Ring Socket
+            val numMat = pbrMats.getValue(PortType.NUMBER)
+            val numCore = coreGlowMats.getValue(PortType.NUMBER)
+            val numLeft = Entity().apply {
+                setName("${prefix}_NUMBER")
+                enabled = false
+                addChild(ModelEntity(numberSocketWellMesh, obsidianRecessMat).apply {
+                    components.get<TransformComponent>()?.apply {
+                        position = Vector3(-0.011f, 0f, -0.002f)
+                        eulerAngles = EulerAngles(90f, 0f, 0f)
+                    }
+                })
+                addChild(ModelEntity(numberSocketRingMesh, numMat).apply {
+                    components.get<TransformComponent>()?.apply {
+                        position = Vector3(-0.013f, 0f, 0.002f)
+                        eulerAngles = EulerAngles(0f, 18f, 0f)
+                    }
+                })
+                addChild(ModelEntity(numberBeltMesh, numCore).apply {
+                    components.get<TransformComponent>()?.apply {
+                        position = Vector3(-0.013f, 0f, 0.007f)
+                        eulerAngles = EulerAngles(0f, 18f, 0f)
+                        scaleVector = Vector3(1.20f, 1.20f, 1f)
+                    }
+                })
+            }
+            parent.addChild(numLeft)
+            map[PortType.NUMBER] = numLeft
+            return map
+        }
+
         for (slotIdx in 0 until minOf(MAX_CARD_SLOTS, slotEntities.size)) {
             val panelEntity = slotEntities[slotIdx]
-            val leftRoot = Entity().apply {
-                setName("Slot${slotIdx}_LeftMortiseRoot")
+            val leftSlot0Root = Entity().apply {
+                setName("Slot${slotIdx}_LeftMortise0")
                 components.get<TransformComponent>()?.position = Vector3(-halfW, 0f, 0.006f)
             }
+            val leftSlot1Root = Entity().apply {
+                setName("Slot${slotIdx}_LeftMortise1")
+                components.get<TransformComponent>()?.position = Vector3(-halfW, -TWO_INPUT_SLOT_OFFSET_Y, 0.006f)
+                enabled = false
+            }
             val rightRoot = Entity().apply {
-                setName("Slot${slotIdx}_RightTenonRoot")
+                setName("Slot${slotIdx}_RightTenon")
                 components.get<TransformComponent>()?.position = Vector3(halfW, 0f, 0.006f)
             }
-            panelEntity.addChild(leftRoot)
+            panelEntity.addChild(leftSlot0Root)
+            panelEntity.addChild(leftSlot1Root)
             panelEntity.addChild(rightRoot)
 
-            val leftMap = HashMap<PortType, Entity>()
+            val left0Map = buildLeftMortises("Slot${slotIdx}_L0", leftSlot0Root)
+            val left1Map = buildLeftMortises("Slot${slotIdx}_L1", leftSlot1Root)
             val rightMap = HashMap<PortType, Entity>()
 
-            // ---- TABLE: Square Golden Tenon & U-Notch Mortise (#FFC53D) ----
+            // TABLE Right Male Tenon
             val tableMat = pbrMats.getValue(PortType.TABLE)
             val tableCore = coreGlowMats.getValue(PortType.TABLE)
             val tableRight = Entity().apply {
@@ -183,103 +292,38 @@ class SunMao3DScene(
                     components.get<TransformComponent>()?.position = Vector3(0.004f, 0f, 0f)
                 })
                 addChild(ModelEntity(tableTenonMesh, tableMat).apply {
-                    components.get<TransformComponent>()?.position = Vector3(0.019f, 0f, 0f)
+                    components.get<TransformComponent>()?.position = Vector3(0.018f, 0f, 0f)
                 })
-                addChild(ModelEntity(tableCoreGlowMesh, tableCore).apply {
+                addChild(ModelEntity(tableInlayMesh, tableCore).apply {
                     components.get<TransformComponent>()?.position = Vector3(0.018f, 0f, 0.002f)
                 })
             }
-            val tableLeft = Entity().apply {
-                setName("Slot${slotIdx}_Left_TABLE")
-                enabled = false
-                addChild(ModelEntity(tableRecessMesh, obsidianRecessMat).apply {
-                    components.get<TransformComponent>()?.position = Vector3(-0.004f, 0f, -0.002f)
-                })
-                addChild(ModelEntity(tableJawMesh, tableMat).apply {
-                    components.get<TransformComponent>()?.position = Vector3(-0.014f, 0.040f, 0f)
-                })
-                addChild(ModelEntity(tableJawMesh, tableMat).apply {
-                    components.get<TransformComponent>()?.position = Vector3(-0.014f, -0.040f, 0f)
-                })
-                addChild(ModelEntity(tableCoreGlowMesh, tableCore).apply {
-                    components.get<TransformComponent>()?.apply {
-                        position = Vector3(-0.016f, 0.040f, 0.002f)
-                        scaleVector = Vector3(0.85f, 0.35f, 0.9f)
-                    }
-                })
-                addChild(ModelEntity(tableCoreGlowMesh, tableCore).apply {
-                    components.get<TransformComponent>()?.apply {
-                        position = Vector3(-0.016f, -0.040f, 0.002f)
-                        scaleVector = Vector3(0.85f, 0.35f, 0.9f)
-                    }
-                })
-            }
             rightRoot.addChild(tableRight)
-            leftRoot.addChild(tableLeft)
             rightMap[PortType.TABLE] = tableRight
-            leftMap[PortType.TABLE] = tableLeft
 
-            // ---- VISUAL: Diamond Purple Tenon & V-Chevron Mortise (#A070FF) ----
-            val visMat = pbrMats.getValue(PortType.VISUAL)
-            val visCore = coreGlowMats.getValue(PortType.VISUAL)
-            val visRight = Entity().apply {
-                setName("Slot${slotIdx}_Right_VISUAL")
+            // IMAGE Right Diamond Tenon
+            val imgMat = pbrMats.getValue(PortType.IMAGE)
+            val imgCore = coreGlowMats.getValue(PortType.IMAGE)
+            val imgRight = Entity().apply {
+                setName("Slot${slotIdx}_Right_IMAGE")
                 enabled = false
-                addChild(ModelEntity(visualDiamondMesh, visMat).apply {
+                addChild(ModelEntity(imageDiamondMesh, imgMat).apply {
                     components.get<TransformComponent>()?.apply {
-                        position = Vector3(0.016f, 0f, 0f)
+                        position = Vector3(0.015f, 0f, 0f)
                         eulerAngles = EulerAngles(0f, 0f, 45f)
                     }
                 })
-                addChild(ModelEntity(visualCoreMesh, visCore).apply {
+                addChild(ModelEntity(imageCoreMesh, imgCore).apply {
                     components.get<TransformComponent>()?.apply {
-                        position = Vector3(0.017f, 0f, 0.002f)
+                        position = Vector3(0.016f, 0f, 0.002f)
                         eulerAngles = EulerAngles(0f, 0f, 45f)
                     }
                 })
             }
-            val visLeft = Entity().apply {
-                setName("Slot${slotIdx}_Left_VISUAL")
-                enabled = false
-                addChild(ModelEntity(visualPocketMesh, obsidianRecessMat).apply {
-                    components.get<TransformComponent>()?.apply {
-                        position = Vector3(-0.004f, 0f, -0.002f)
-                        eulerAngles = EulerAngles(0f, 0f, 45f)
-                    }
-                })
-                addChild(ModelEntity(visualJawWingMesh, visMat).apply {
-                    components.get<TransformComponent>()?.apply {
-                        position = Vector3(-0.014f, 0.023f, 0f)
-                        eulerAngles = EulerAngles(0f, 0f, 45f)
-                    }
-                })
-                addChild(ModelEntity(visualJawWingMesh, visMat).apply {
-                    components.get<TransformComponent>()?.apply {
-                        position = Vector3(-0.014f, -0.023f, 0f)
-                        eulerAngles = EulerAngles(0f, 0f, -45f)
-                    }
-                })
-                addChild(ModelEntity(visualCoreMesh, visCore).apply {
-                    components.get<TransformComponent>()?.apply {
-                        position = Vector3(-0.018f, 0.024f, 0.002f)
-                        eulerAngles = EulerAngles(0f, 0f, 45f)
-                        scaleVector = Vector3(0.75f, 0.32f, 0.9f)
-                    }
-                })
-                addChild(ModelEntity(visualCoreMesh, visCore).apply {
-                    components.get<TransformComponent>()?.apply {
-                        position = Vector3(-0.018f, -0.024f, 0.002f)
-                        eulerAngles = EulerAngles(0f, 0f, -45f)
-                        scaleVector = Vector3(0.75f, 0.32f, 0.9f)
-                    }
-                })
-            }
-            rightRoot.addChild(visRight)
-            leftRoot.addChild(visLeft)
-            rightMap[PortType.VISUAL] = visRight
-            leftMap[PortType.VISUAL] = visLeft
+            rightRoot.addChild(imgRight)
+            rightMap[PortType.IMAGE] = imgRight
 
-            // ---- NUMBER: Round Cyan-Blue Tenon & Ring Socket (#38BDF8) ----
+            // NUMBER Right Round Dowel Tenon
             val numMat = pbrMats.getValue(PortType.NUMBER)
             val numCore = coreGlowMats.getValue(PortType.NUMBER)
             val numRight = Entity().apply {
@@ -292,78 +336,18 @@ class SunMao3DScene(
                     }
                 })
                 addChild(ModelEntity(numberBallMesh, numMat).apply {
-                    components.get<TransformComponent>()?.position = Vector3(0.022f, 0f, 0.001f)
+                    components.get<TransformComponent>()?.position = Vector3(0.020f, 0f, 0.001f)
                 })
                 addChild(ModelEntity(numberBeltMesh, numCore).apply {
                     components.get<TransformComponent>()?.apply {
-                        position = Vector3(0.022f, 0f, 0.006f)
+                        position = Vector3(0.020f, 0f, 0.006f)
                         eulerAngles = EulerAngles(0f, 15f, 0f)
                     }
                 })
             }
-            val numLeft = Entity().apply {
-                setName("Slot${slotIdx}_Left_NUMBER")
-                enabled = false
-                addChild(ModelEntity(numberSocketWellMesh, obsidianRecessMat).apply {
-                    components.get<TransformComponent>()?.apply {
-                        position = Vector3(-0.012f, 0f, -0.002f)
-                        eulerAngles = EulerAngles(90f, 0f, 0f)
-                    }
-                })
-                addChild(ModelEntity(numberSocketRingMesh, numMat).apply {
-                    components.get<TransformComponent>()?.apply {
-                        position = Vector3(-0.014f, 0f, 0.002f)
-                        eulerAngles = EulerAngles(0f, 18f, 0f)
-                    }
-                })
-                addChild(ModelEntity(numberBeltMesh, numCore).apply {
-                    components.get<TransformComponent>()?.apply {
-                        position = Vector3(-0.014f, 0f, 0.008f)
-                        eulerAngles = EulerAngles(0f, 18f, 0f)
-                        scaleVector = Vector3(1.25f, 1.25f, 1f)
-                    }
-                })
-            }
             rightRoot.addChild(numRight)
-            leftRoot.addChild(numLeft)
             rightMap[PortType.NUMBER] = numRight
-            leftMap[PortType.NUMBER] = numLeft
 
-            // ---- TEXT: Emerald Twin-Ridge Tenon & Center Clasp (#10B981) ----
-            val textMat = pbrMats.getValue(PortType.TEXT)
-            val textCore = coreGlowMats.getValue(PortType.TEXT)
-            val textRight = Entity().apply {
-                setName("Slot${slotIdx}_Right_TEXT")
-                enabled = false
-                addChild(ModelEntity(textRidgeMesh, textMat).apply {
-                    components.get<TransformComponent>()?.position = Vector3(0.017f, 0.024f, 0f)
-                })
-                addChild(ModelEntity(textRidgeMesh, textMat).apply {
-                    components.get<TransformComponent>()?.position = Vector3(0.017f, -0.024f, 0f)
-                })
-                addChild(ModelEntity(textGuideMesh, textCore).apply {
-                    components.get<TransformComponent>()?.position = Vector3(0.018f, 0.024f, 0.005f)
-                })
-                addChild(ModelEntity(textGuideMesh, textCore).apply {
-                    components.get<TransformComponent>()?.position = Vector3(0.018f, -0.024f, 0.005f)
-                })
-            }
-            val textLeft = Entity().apply {
-                setName("Slot${slotIdx}_Left_TEXT")
-                enabled = false
-                addChild(ModelEntity(textClaspMesh, textMat).apply {
-                    components.get<TransformComponent>()?.position = Vector3(-0.013f, 0f, 0f)
-                })
-                addChild(ModelEntity(textGuideMesh, textCore).apply {
-                    components.get<TransformComponent>()?.position = Vector3(-0.014f, 0f, 0.005f)
-                })
-            }
-            rightRoot.addChild(textRight)
-            leftRoot.addChild(textLeft)
-            rightMap[PortType.TEXT] = textRight
-            leftMap[PortType.TEXT] = textLeft
-
-            // ---- Crimson Breathing Stale / Repulsion Halo ----
             val leftCrimson = Entity().apply {
                 setName("Slot${slotIdx}_CrimsonLeft")
                 components.get<TransformComponent>()?.position = Vector3(-0.012f, 0f, 0.014f)
@@ -378,108 +362,209 @@ class SunMao3DScene(
                 addChild(ModelEntity(crimsonRingMesh, crimsonMat))
                 addChild(ModelEntity(crimsonCoreMesh, crimsonMat))
             }
-            leftRoot.addChild(leftCrimson)
+            leftSlot0Root.addChild(leftCrimson)
             rightRoot.addChild(rightCrimson)
 
             slotConnectors[slotIdx] = SlotConnectors(
-                leftRoot = leftRoot,
+                leftSlot0Root = leftSlot0Root,
+                leftSlot1Root = leftSlot1Root,
                 rightRoot = rightRoot,
-                leftByType = leftMap,
+                leftSlot0ByType = left0Map,
+                leftSlot1ByType = left1Map,
                 rightByType = rightMap,
                 leftCrimsonHalo = leftCrimson,
                 rightCrimsonHalo = rightCrimson,
             )
         }
 
-        // Release temporary static meshes and materials now that entities hold native refs
+        // ---- Palm-Sized 3D Interlocking Lu Ban Lock (6 Classical Burr Bars, pre-allocated!) ----
+        val burrBarX = MeshResource.createBox(Vector3(0.128f, 0.024f, 0.024f), cornerRadius = 0.003f)
+        val burrBarY = MeshResource.createBox(Vector3(0.024f, 0.128f, 0.024f), cornerRadius = 0.003f)
+        val burrBarZ = MeshResource.createBox(Vector3(0.024f, 0.024f, 0.128f), cornerRadius = 0.003f)
+        val burrInlayX = MeshResource.createBox(Vector3(0.132f, 0.008f, 0.026f), cornerRadius = 0.001f)
+        val burrInlayY = MeshResource.createBox(Vector3(0.008f, 0.132f, 0.026f), cornerRadius = 0.001f)
+        val burrInlayZ = MeshResource.createBox(Vector3(0.026f, 0.008f, 0.132f), cornerRadius = 0.001f)
+        val lockHeartMesh = MeshResource.createBox(Vector3(0.044f, 0.044f, 0.044f), cornerRadius = 0.006f)
+
+        val rosewoodMat = PhysicallyBasedMaterial.create().apply {
+            setBaseColor(Color4(0.42f, 0.22f, 0.12f, 1.0f))
+            setEmissiveColor(Color4(0.14f, 0.07f, 0.03f, 1.0f))
+            setRoughness(0.36f)
+            setMetallic(0.15f)
+        }
+        val cedarMat = PhysicallyBasedMaterial.create().apply {
+            setBaseColor(Color4(0.58f, 0.38f, 0.22f, 1.0f))
+            setEmissiveColor(Color4(0.14f, 0.10f, 0.05f, 1.0f))
+            setRoughness(0.34f)
+            setMetallic(0.12f)
+        }
+        val pearwoodMat = PhysicallyBasedMaterial.create().apply {
+            setBaseColor(Color4(0.28f, 0.19f, 0.26f, 1.0f))
+            setEmissiveColor(Color4(0.12f, 0.08f, 0.16f, 1.0f))
+            setRoughness(0.30f)
+            setMetallic(0.22f)
+        }
+        val heartMat = UnlitMaterial.create().apply {
+            setBaseColor(Color4(0.68f, 0.56f, 1.0f, 1.0f))
+        }
+
+        val luBanRoot = Entity().apply {
+            setName("LuBanLockBlock3D")
+            components.set(AccessibilityComponent("鲁班锁", "八卡实时折叠木榫块"))
+            enabled = false
+        }
+        val xA = Entity().apply {
+            addChild(ModelEntity(burrBarX, rosewoodMat))
+            addChild(ModelEntity(burrInlayX, coreGlowMats.getValue(PortType.TABLE)))
+        }
+        val xB = Entity().apply {
+            addChild(ModelEntity(burrBarX, rosewoodMat))
+            addChild(ModelEntity(burrInlayX, coreGlowMats.getValue(PortType.TABLE)))
+        }
+        val yA = Entity().apply {
+            addChild(ModelEntity(burrBarY, cedarMat))
+            addChild(ModelEntity(burrInlayY, coreGlowMats.getValue(PortType.NUMBER)))
+        }
+        val yB = Entity().apply {
+            addChild(ModelEntity(burrBarY, cedarMat))
+            addChild(ModelEntity(burrInlayY, coreGlowMats.getValue(PortType.NUMBER)))
+        }
+        val zA = Entity().apply {
+            addChild(ModelEntity(burrBarZ, pearwoodMat))
+            addChild(ModelEntity(burrInlayZ, coreGlowMats.getValue(PortType.IMAGE)))
+        }
+        val zB = Entity().apply {
+            addChild(ModelEntity(burrBarZ, pearwoodMat))
+            addChild(ModelEntity(burrInlayZ, coreGlowMats.getValue(PortType.IMAGE)))
+        }
+        val heart = ModelEntity(lockHeartMesh, heartMat)
+        luBanRoot.addChild(xA)
+        luBanRoot.addChild(xB)
+        luBanRoot.addChild(yA)
+        luBanRoot.addChild(yB)
+        luBanRoot.addChild(zA)
+        luBanRoot.addChild(zB)
+        luBanRoot.addChild(heart)
+        root.addChild(luBanRoot)
+        luBanRig = LuBanBurrRig(luBanRoot, xA, xB, yA, yB, zA, zB, heart)
+
+        // Release static meshes & PBR materials
         tableFlangeMesh.close()
         tableTenonMesh.close()
-        tableCoreGlowMesh.close()
+        tableInlayMesh.close()
         tableJawMesh.close()
         tableRecessMesh.close()
-        visualDiamondMesh.close()
-        visualCoreMesh.close()
-        visualJawWingMesh.close()
-        visualPocketMesh.close()
+        imageDiamondMesh.close()
+        imageCoreMesh.close()
+        imageJawWingMesh.close()
+        imagePocketMesh.close()
         numberBallMesh.close()
         numberStemMesh.close()
         numberBeltMesh.close()
         numberSocketRingMesh.close()
         numberSocketWellMesh.close()
-        textRidgeMesh.close()
-        textClaspMesh.close()
-        textGuideMesh.close()
         crimsonRingMesh.close()
         crimsonCoreMesh.close()
+        burrBarX.close()
+        burrBarY.close()
+        burrBarZ.close()
+        burrInlayX.close()
+        burrInlayY.close()
+        burrInlayZ.close()
+        lockHeartMesh.close()
         obsidianRecessMat.close()
         crimsonMat.close()
+        rosewoodMat.close()
+        cedarMat.close()
+        pearwoodMat.close()
+        heartMat.close()
         pbrMats.values.forEach { it.close() }
         coreGlowMats.values.forEach { it.close() }
 
-        // Runtime-swappable luminous UnlitMaterials per PortType for pooled beams, particles & bursts
+        // Runtime-swapped luminous materials for conduits & single directional pulse beads
         activeTypeMaterials.clear()
         for (pt in PortType.entries) {
             activeTypeMaterials[pt] = UnlitMaterial.create().apply {
                 setBaseColor(
                     Color4(
-                        (pt.r * 1.12f).coerceAtMost(1f),
-                        (pt.g * 1.12f).coerceAtMost(1f),
-                        (pt.b * 1.12f).coerceAtMost(1f),
+                        (pt.r * 1.08f).coerceAtMost(1f),
+                        (pt.g * 1.08f).coerceAtMost(1f),
+                        (pt.b * 1.08f).coerceAtMost(1f),
                         1.0f,
                     )
                 )
             }
         }
-        val defaultMat = activeTypeMaterials.getValue(PortType.VISUAL)
+        val defaultMat = activeTypeMaterials.getValue(PortType.NUMBER)
 
-        // Pooled 3D Seam Beams
-        val beamMesh = MeshResource.createBox(Vector3(0.010f, 0.165f, 0.010f), cornerRadius = 0.004f)
-        seamBeamPool = EntityPool("SeamBeams", SEAM_BEAM_POOL_CAPACITY, root) { idx ->
-            ModelEntity(beamMesh, defaultMat).apply { setName("SeamBeam_$idx") }
+        // Pooled 3D Conduit Bars (unit length 1m along X, scaled per edge)
+        val conduitMesh = MeshResource.createBox(Vector3(1.0f, 0.008f, 0.008f), cornerRadius = 0.003f)
+        conduitPool = EntityPool("DagConduits", CONDUIT_POOL_CAPACITY, root) { idx ->
+            ModelEntity(conduitMesh, defaultMat).apply { setName("DagConduit_$idx") }
         }
-        beamMesh.close()
+        // Dedicated tether beam connecting folded Lu Ban Lock to live Wall Poster
+        luBanTetherEntity = ModelEntity(conduitMesh, activeTypeMaterials.getValue(PortType.IMAGE)).apply {
+            setName("LuBanWallTether")
+            enabled = false
+        }
+        root.addChild(luBanTetherEntity!!)
+        conduitMesh.close()
 
-        // Pooled 3D Flowing Data Light Particles (<= 24 luminous spheres)
-        val particleMesh = MeshResource.createSphere(0.0135f)
-        particlePool = EntityPool("FlowParticles", PARTICLE_POOL_CAPACITY, root) { idx ->
-            ModelEntity(particleMesh, defaultMat).apply { setName("FlowParticle_$idx") }
+        // Pooled Single Directional Light-Bead Pulses (1 clean bead per active wire — zero confetti)
+        val beadMesh = MeshResource.createSphere(0.013f)
+        pulseBeadPool = EntityPool("DagPulseBeads", PULSE_BEAD_POOL_CAPACITY, root) { idx ->
+            ModelEntity(beadMesh, defaultMat).apply { setName("DagPulseBead_$idx") }
         }
-        particleMesh.close()
+        beadMesh.close()
 
-        // Pooled 3D Snap Burst Particles (<= 8 spheres for physical interlock spark burst)
-        val burstMesh = MeshResource.createSphere(0.011f)
-        burstPool = EntityPool("SnapBursts", BURST_POOL_CAPACITY, root) { idx ->
-            ModelEntity(burstMesh, defaultMat).apply { setName("SnapBurst_$idx") }
-        }
-        burstMesh.close()
+        return luBanRoot
     }
 
-    /** Updates visible left mortise & right tenon 3D meshes and stale socket state for a card slot. */
+    /** Updates visible 3D mortise (1 or 2 slots) and tenon geometry for a card slot. */
     fun bindSlotPorts(
         slotIdx: Int,
-        inputType: PortType?,
+        inputPorts: List<PortType>,
         outputType: PortType?,
         isStale: Boolean = false,
         panelScale: Float = 1f,
     ) {
         val sc = slotConnectors.getOrNull(slotIdx) ?: return
-        for ((type, entity) in sc.leftByType) {
-            entity.enabled = (type == inputType)
+        val halfW = CARD_WIDTH_M * 0.5f
+        val twoIn = inputPorts.size >= 2
+        sc.isTwoInput = twoIn
+
+        val in0 = inputPorts.getOrNull(0)
+        val in1 = inputPorts.getOrNull(1)
+
+        // Position slot 0 centered for 1-input cards, or upper half for 2-input DAG merge cards
+        sc.leftSlot0Root.components.get<TransformComponent>()?.position =
+            Vector3(-halfW, if (twoIn) TWO_INPUT_SLOT_OFFSET_Y else 0f, 0.006f)
+        sc.leftSlot0Root.enabled = (in0 != null)
+        sc.leftSlot1Root.enabled = (in1 != null)
+
+        val portScale = if (twoIn) 0.78f else 1.0f
+        val invPanel = if (panelScale > 1.05f) 1f / panelScale else 1f
+        val finalLeftScale = portScale * invPanel
+        sc.leftSlot0Root.components.get<TransformComponent>()?.scaleVector = Vector3(finalLeftScale, finalLeftScale, 1f)
+        sc.leftSlot1Root.components.get<TransformComponent>()?.scaleVector = Vector3(finalLeftScale, finalLeftScale, 1f)
+        sc.rightRoot.components.get<TransformComponent>()?.scaleVector = Vector3(invPanel, invPanel, 1f)
+
+        for ((type, entity) in sc.leftSlot0ByType) {
+            entity.enabled = (type == in0)
+        }
+        for ((type, entity) in sc.leftSlot1ByType) {
+            entity.enabled = (type == in1)
         }
         for ((type, entity) in sc.rightByType) {
             entity.enabled = (type == outputType)
         }
-        sc.isStaleSocket = isStale && inputType != null
+
+        sc.isStaleSocket = isStale && in0 != null
         if (!sc.isStaleSocket && sc.mismatchLeftTimer <= 0f) {
             sc.leftCrimsonHalo.enabled = false
         }
-        // Keep physical joinery consistent on 1.35x hero poster card by counter-scaling its socket
-        val invScale = if (panelScale > 1.05f) 1f / panelScale else 1f
-        sc.leftRoot.components.get<TransformComponent>()?.scaleVector = Vector3(invScale, invScale, 1f)
-        sc.rightRoot.components.get<TransformComponent>()?.scaleVector = Vector3(invScale, invScale, 1f)
     }
 
-    /** Triggers a brief crimson repulsion flash on the specified edge of a card slot. */
     fun triggerMismatchFlash(slotIdx: Int, onRightEdge: Boolean, durationSec: Float = 0.72f) {
         val sc = slotConnectors.getOrNull(slotIdx) ?: return
         if (onRightEdge) {
@@ -491,63 +576,65 @@ class SunMao3DScene(
         }
     }
 
-    /** Fires a data-colored radial 3D particle burst right at a newly interlocked seam. */
-    fun triggerSnapBurst(worldX: Float, worldY: Float, worldZ: Float, portType: PortType) {
-        currentBurst = ActiveSnapBurst(worldX, worldY, worldZ, portType)
+    /** Pulses the palm-sized Lu Ban Lock's inner heart on every live evaluation tick. */
+    fun pulseLuBanHeart() {
+        lockHeartPulse = 1.0f
     }
 
     /**
-     * Per-frame animation tick (runs on SpatialTickHub, ZERO Compose state mutation, ZERO allocations).
-     * Animates 6mm tenon interlock slide, crimson stale breathing glow, seam beams, flowing particles,
-     * and snap bursts.
+     * Per-frame 3D animation tick (runs inside SpatialTickHub — ZERO allocations, ZERO Compose writes).
      */
     fun tick(
         dt: Float,
         edges: List<GraphEdge>,
         cardIdToSlot: Map<String, Int>,
+        hiddenSlotMask: BooleanArray,
         slotScales: FloatArray,
         slotExtraZ: FloatArray,
         slotExtraY: FloatArray,
         rig: PanelRig,
+        luBanVisible: Boolean,
+        luBanFoldProgress: Float,
+        luBanWorldPos: Vector3,
+        wallPosterWorldPos: Vector3?,
     ) {
         elapsedTime += dt
-        flowPhase = (flowPhase + dt * 1.18f) % 1f
+        pulsePhase = (pulsePhase + dt * 0.95f) % 1f
+        if (lockHeartPulse > 0f) {
+            lockHeartPulse = (lockHeartPulse - dt * 2.8f).coerceAtLeast(0f)
+        }
+
         val halfW = CARD_WIDTH_M * 0.5f
 
-        // Determine which slots currently have an active snapped right tenon
         val rightSnappedSlots = BooleanArray(MAX_CARD_SLOTS)
         for (e in edges) {
             val fs = cardIdToSlot[e.fromId]
-            if (fs != null && fs in 0 until MAX_CARD_SLOTS) {
+            if (fs != null && fs in 0 until MAX_CARD_SLOTS && !hiddenSlotMask[fs]) {
                 rightSnappedSlots[fs] = true
             }
         }
 
-        // 1. Animate 6mm physical slide-into-slot interlock & crimson stale/mismatch glows
+        // 1. Animate 6mm tenon interlock slide & crimson stale/mismatch glows
         for (i in 0 until MAX_CARD_SLOTS) {
             val sc = slotConnectors[i] ?: continue
-
-            // Slide male tenon +6mm deeper into female mortise notch on snap
             val targetSlide = if (rightSnappedSlots[i]) 0.006f else 0f
             sc.rightInterlockSlide += (targetSlide - sc.rightInterlockSlide) * (dt * 14f).coerceAtMost(1f)
             sc.rightRoot.components.get<TransformComponent>()?.position =
                 Vector3(halfW + sc.rightInterlockSlide, 0f, 0.006f)
 
-            // Left socket crimson glow: mismatch flash takes precedence, otherwise continuous stale breathing
             if (sc.mismatchLeftTimer > 0f) {
                 sc.mismatchLeftTimer -= dt
                 if (sc.mismatchLeftTimer <= 0f) {
                     sc.mismatchLeftTimer = 0f
                     sc.leftCrimsonHalo.enabled = sc.isStaleSocket
                 } else {
-                    val pulse = 0.95f + 0.45f * sin(sc.mismatchLeftTimer * 26f)
+                    val pulse = 0.95f + 0.42f * sin(sc.mismatchLeftTimer * 26f)
                     sc.leftCrimsonHalo.enabled = true
                     sc.leftCrimsonHalo.components.get<TransformComponent>()?.scaleVector =
                         Vector3(pulse, pulse, pulse)
                 }
-            } else if (sc.isStaleSocket) {
-                // Breathing crimson glow (#FF5A4D) signaling disconnected upstream
-                val breathe = 0.85f + 0.36f * sin(elapsedTime * 5.0f + i * 0.7f)
+            } else if (sc.isStaleSocket && !hiddenSlotMask[i]) {
+                val breathe = 0.85f + 0.34f * sin(elapsedTime * 5.0f + i * 0.7f)
                 sc.leftCrimsonHalo.enabled = true
                 sc.leftCrimsonHalo.components.get<TransformComponent>()?.scaleVector =
                     Vector3(breathe, breathe, breathe)
@@ -561,7 +648,7 @@ class SunMao3DScene(
                     sc.mismatchRightTimer = 0f
                     sc.rightCrimsonHalo.enabled = false
                 } else {
-                    val pulse = 0.95f + 0.45f * sin(sc.mismatchRightTimer * 26f)
+                    val pulse = 0.95f + 0.42f * sin(sc.mismatchRightTimer * 26f)
                     sc.rightCrimsonHalo.enabled = true
                     sc.rightCrimsonHalo.components.get<TransformComponent>()?.scaleVector =
                         Vector3(pulse, pulse, pulse)
@@ -569,160 +656,167 @@ class SunMao3DScene(
             }
         }
 
-        // 2. Animate snap particle burst (if active)
-        val bPool = burstPool
-        val burst = currentBurst
-        if (bPool != null) {
-            if (burst != null) {
-                burst.elapsed += dt
-                if (burst.elapsed >= burst.duration) {
-                    currentBurst = null
-                    while (activeBurstEntities.isNotEmpty()) {
-                        bPool.release(activeBurstEntities.removeAt(activeBurstEntities.lastIndex))
-                    }
-                } else {
-                    while (activeBurstEntities.size < BURST_POOL_CAPACITY) {
-                        val e = bPool.acquire() ?: break
-                        activeBurstEntities.add(e)
-                    }
-                    val u = (burst.elapsed / burst.duration).coerceIn(0f, 1f)
-                    val radius = 0.015f + 0.075f * sin(u * PI * 0.5).toFloat()
-                    val s = (1f - u) * 1.15f
-                    val mat = activeTypeMaterials[burst.portType] ?: activeTypeMaterials.getValue(PortType.VISUAL)
-                    for (idx in activeBurstEntities.indices) {
-                        val angle = (idx.toFloat() / activeBurstEntities.size.toFloat()) * (2f * PI).toFloat()
-                        val e = activeBurstEntities[idx]
-                        e.components.get<ModelComponent>()?.materials?.set(0, mat)
-                        e.components.get<TransformComponent>()?.apply {
-                            position = Vector3(
-                                burst.worldX + cos(angle) * radius * 0.65f,
-                                burst.worldY + sin(angle) * radius,
-                                burst.worldZ + 0.018f + (1f - u) * 0.015f,
-                            )
-                            scaleVector = Vector3(s, s, s)
-                        }
-                    }
+        // 2. Animate Palm-Sized 3D Interlocking Lu Ban Lock
+        val lbr = luBanRig
+        if (lbr != null) {
+            lbr.root.enabled = luBanVisible
+            if (luBanVisible) {
+                val t = luBanFoldProgress.coerceIn(0f, 1f)
+                val spread = 0.013f + (1f - t) * 0.032f
+                lbr.root.components.get<TransformComponent>()?.apply {
+                    position = luBanWorldPos
+                    eulerAngles = EulerAngles(18f, elapsedTime * 22f, 10f)
+                    val s = 0.35f + 0.65f * t
+                    scaleVector = Vector3(s, s, s)
                 }
-            } else if (activeBurstEntities.isNotEmpty()) {
-                while (activeBurstEntities.isNotEmpty()) {
-                    bPool.release(activeBurstEntities.removeAt(activeBurstEntities.lastIndex))
-                }
+                lbr.xPairA.components.get<TransformComponent>()?.position = Vector3(0f, spread, spread)
+                lbr.xPairB.components.get<TransformComponent>()?.position = Vector3(0f, -spread, -spread)
+                lbr.yPairA.components.get<TransformComponent>()?.position = Vector3(spread, 0f, -spread)
+                lbr.yPairB.components.get<TransformComponent>()?.position = Vector3(-spread, 0f, spread)
+                lbr.zPairA.components.get<TransformComponent>()?.position = Vector3(-spread, spread, 0f)
+                lbr.zPairB.components.get<TransformComponent>()?.position = Vector3(spread, -spread, 0f)
+                val hs = 0.88f + 0.35f * lockHeartPulse + 0.08f * sin(elapsedTime * 4f)
+                lbr.heartCore.components.get<TransformComponent>()?.scaleVector = Vector3(hs, hs, hs)
             }
         }
 
-        val beamPool = seamBeamPool ?: return
-        val pPool = particlePool ?: return
-
-        // 3. Sync active pool sizes cleanly without reallocating entities
-        val desiredBeams = edges.size.coerceAtMost(SEAM_BEAM_POOL_CAPACITY)
-        val particlesPerEdge = if (edges.isEmpty()) 0 else (PARTICLE_POOL_CAPACITY / edges.size).coerceIn(2, 4)
-        val desiredParticles = (edges.size * particlesPerEdge).coerceAtMost(PARTICLE_POOL_CAPACITY)
-
-        while (activeBeamEntities.size > desiredBeams) {
-            beamPool.release(activeBeamEntities.removeAt(activeBeamEntities.lastIndex))
-        }
-        while (activeBeamEntities.size < desiredBeams) {
-            val e = beamPool.acquire() ?: break
-            activeBeamEntities.add(e)
+        // Tether beam from collapsed Lu Ban Lock directly to live Wall Poster
+        val tether = luBanTetherEntity
+        if (tether != null) {
+            if (luBanVisible && luBanFoldProgress > 0.65f && wallPosterWorldPos != null) {
+                tether.enabled = true
+                orientBeam(tether, luBanWorldPos, wallPosterWorldPos, thickness = 0.006f)
+            } else {
+                tether.enabled = false
+            }
         }
 
-        while (activeParticleEntities.size > desiredParticles) {
-            pPool.release(activeParticleEntities.removeAt(activeParticleEntities.lastIndex))
+        // 3. Position Pooled 3D Conduit Wires & Single Directional Pulse Beads for visible DAG edges
+        val cPool = conduitPool ?: return
+        val bPool = pulseBeadPool ?: return
+
+        // Count visible edges (both endpoints visible)
+        var visibleCount = 0
+        for (edge in edges) {
+            val fs = cardIdToSlot[edge.fromId] ?: continue
+            val ts = cardIdToSlot[edge.toId] ?: continue
+            if (!hiddenSlotMask[fs] && !hiddenSlotMask[ts]) visibleCount++
         }
-        while (activeParticleEntities.size < desiredParticles) {
-            val e = pPool.acquire() ?: break
-            activeParticleEntities.add(e)
+        val desired = visibleCount.coerceAtMost(CONDUIT_POOL_CAPACITY)
+
+        while (activeConduits.size > desired) {
+            cPool.release(activeConduits.removeAt(activeConduits.lastIndex))
+        }
+        while (activeConduits.size < desired) {
+            val e = cPool.acquire() ?: break
+            activeConduits.add(e)
+        }
+        while (activePulseBeads.size > desired) {
+            bPool.release(activePulseBeads.removeAt(activePulseBeads.lastIndex))
+        }
+        while (activePulseBeads.size < desired) {
+            val e = bPool.acquire() ?: break
+            activePulseBeads.add(e)
         }
 
-        if (pPool.activeCount != lastWatermarkLogCount || pPool.peakWatermark != lastParticlePeak) {
-            lastWatermarkLogCount = pPool.activeCount
-            lastParticlePeak = pPool.peakWatermark
+        if (cPool.activeCount != lastWatermarkCount) {
+            lastWatermarkCount = cPool.activeCount
             SpatialProbe.emit(
                 app = "sunmao",
                 event = "POOL_WATERMARK",
                 fields = mapOf(
-                    "particleActive" to pPool.activeCount,
-                    "particlePeak" to pPool.peakWatermark,
-                    "particleCap" to pPool.capacity,
-                    "beamActive" to beamPool.activeCount,
-                    "beamPeak" to beamPool.peakWatermark,
+                    "conduitsActive" to cPool.activeCount,
+                    "conduitsPeak" to cPool.peakWatermark,
+                    "beadsActive" to bPool.activeCount,
+                    "beadsPeak" to bPool.peakWatermark,
+                    "cap" to cPool.capacity,
                 ),
             )
         }
 
-        // 4. Position luminous seam beams & flowing 3D particles across interlocked mortise-tenon seams
-        var pCursor = 0
-        for (edgeIdx in 0 until desiredBeams) {
-            val edge = edges[edgeIdx]
-            val fromSlot = cardIdToSlot[edge.fromId] ?: continue
-            val toSlot = cardIdToSlot[edge.toId] ?: continue
-            val fromHandle = rig.get(slotId(fromSlot)) ?: continue
-            val toHandle = rig.get(slotId(toSlot)) ?: continue
+        var cursor = 0
+        for (edge in edges) {
+            if (cursor >= activeConduits.size || cursor >= activePulseBeads.size) break
+            val fs = cardIdToSlot[edge.fromId] ?: continue
+            val ts = cardIdToSlot[edge.toId] ?: continue
+            if (hiddenSlotMask[fs] || hiddenSlotMask[ts]) continue
 
-            val fromScale = slotScales.getOrElse(fromSlot) { 1f }
-            val toScale = slotScales.getOrElse(toSlot) { 1f }
+            val fromHandle = rig.get(slotId(fs)) ?: continue
+            val toHandle = rig.get(slotId(ts)) ?: continue
+            val fromScale = slotScales.getOrElse(fs) { 1f }
+            val toScale = slotScales.getOrElse(ts) { 1f }
+            val toConnectors = slotConnectors.getOrNull(ts)
+            val inputYOffset = when {
+                toConnectors?.isTwoInput == true && edge.toInputSlot == 0 -> TWO_INPUT_SLOT_OFFSET_Y * toScale
+                toConnectors?.isTwoInput == true && edge.toInputSlot == 1 -> -TWO_INPUT_SLOT_OFFSET_Y * toScale
+                else -> 0f
+            }
+
             val fromPose = fromHandle.currentPose
             val toPose = toHandle.currentPose
-
-            val fromRight = board.boardToWorld(
-                x = fromPose.x + halfW * fromScale,
-                y = fromPose.y + slotExtraY.getOrElse(fromSlot) { 0f },
+            val startPt = board.boardToWorld(
+                x = fromPose.x + halfW * fromScale + 0.010f,
+                y = fromPose.y + slotExtraY.getOrElse(fs) { 0f },
                 layer = fromPose.layer,
-                extraZ = fromHandle.spring.currentZ + slotExtraZ.getOrElse(fromSlot) { 0f },
+                extraZ = fromHandle.spring.currentZ + slotExtraZ.getOrElse(fs) { 0f } + 0.010f,
             )
-            val toLeft = board.boardToWorld(
-                x = toPose.x - halfW * toScale,
-                y = toPose.y + slotExtraY.getOrElse(toSlot) { 0f },
+            val endPt = board.boardToWorld(
+                x = toPose.x - halfW * toScale - 0.010f,
+                y = toPose.y + slotExtraY.getOrElse(ts) { 0f } + inputYOffset,
                 layer = toPose.layer,
-                extraZ = toHandle.spring.currentZ + slotExtraZ.getOrElse(toSlot) { 0f },
+                extraZ = toHandle.spring.currentZ + slotExtraZ.getOrElse(ts) { 0f } + 0.010f,
             )
 
-            val mat = activeTypeMaterials[edge.portType] ?: activeTypeMaterials.getValue(PortType.VISUAL)
+            val mat = activeTypeMaterials[edge.portType] ?: activeTypeMaterials.getValue(PortType.NUMBER)
+            val conduit = activeConduits[cursor]
+            conduit.components.get<ModelComponent>()?.materials?.set(0, mat)
+            orientBeam(
+                conduit,
+                Vector3(startPt.x, startPt.y, startPt.z),
+                Vector3(endPt.x, endPt.y, endPt.z),
+                thickness = 0.008f,
+            )
 
-            val beam = activeBeamEntities[edgeIdx]
-            beam.components.get<ModelComponent>()?.materials?.set(0, mat)
-            beam.components.get<TransformComponent>()?.apply {
-                val midX = (fromRight.x + toLeft.x) * 0.5f
-                val midY = (fromRight.y + toLeft.y) * 0.5f
-                val midZ = maxOf(fromRight.z, toLeft.z) + 0.011f
-                position = Vector3(midX, midY, midZ)
-                val breathe = 0.90f + 0.16f * sin((flowPhase * 2f * PI + edgeIdx).toFloat())
-                scaleVector = Vector3(1f, breathe, 1f)
+            // Single directional glowing pulse bead gliding along the conduit
+            val bead = activePulseBeads[cursor]
+            val t = (pulsePhase + cursor * 0.17f) % 1f
+            val bx = startPt.x + (endPt.x - startPt.x) * t
+            val by = startPt.y + (endPt.y - startPt.y) * t
+            val bz = startPt.z + (endPt.z - startPt.z) * t + 0.006f + sin(t * PI).toFloat() * 0.008f
+            val bs = 0.72f + 0.45f * sin(t * PI).toFloat()
+            bead.components.get<ModelComponent>()?.materials?.set(0, mat)
+            bead.components.get<TransformComponent>()?.apply {
+                position = Vector3(bx, by, bz)
+                scaleVector = Vector3(bs, bs, bs)
             }
+            cursor++
+        }
+    }
 
-            // Stream bright data-typed spheres right through the interlocked mortise-tenon seam
-            val startX = fromRight.x - 0.060f
-            val endX = toLeft.x + 0.060f
-            for (k in 0 until particlesPerEdge) {
-                if (pCursor >= activeParticleEntities.size) break
-                val particle = activeParticleEntities[pCursor++]
-                val t = (flowPhase + k.toFloat() / particlesPerEdge.toFloat() + edgeIdx * 0.15f) % 1f
-                val px = startX + (endX - startX) * t
-                val py = fromRight.y + (toLeft.y - fromRight.y) * t +
-                    sin(t * PI).toFloat() * 0.014f * (if (k % 2 == 0) 1f else -1f)
-                val pz = maxOf(fromRight.z, toLeft.z) + 0.018f + sin(t * PI).toFloat() * 0.016f
-                val s = 0.72f + 0.58f * sin(t * PI).toFloat()
-
-                particle.components.get<ModelComponent>()?.materials?.set(0, mat)
-                particle.components.get<TransformComponent>()?.apply {
-                    position = Vector3(px, py, pz)
-                    scaleVector = Vector3(s, s, s)
-                }
-            }
+    private fun orientBeam(entity: Entity, p0: Vector3, p1: Vector3, thickness: Float) {
+        val dx = p1.x - p0.x
+        val dy = p1.y - p0.y
+        val dz = p1.z - p0.z
+        val distXY = hypot(dx.toDouble(), dy.toDouble()).toFloat()
+        val dist3D = hypot(distXY.toDouble(), dz.toDouble()).toFloat().coerceAtLeast(0.018f)
+        val rollDeg = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat()
+        val yawDeg = -Math.toDegrees(atan2(dz.toDouble(), distXY.coerceAtLeast(1e-4f).toDouble())).toFloat()
+        entity.components.get<TransformComponent>()?.apply {
+            position = Vector3((p0.x + p1.x) * 0.5f, (p0.y + p1.y) * 0.5f, (p0.z + p1.z) * 0.5f)
+            eulerAngles = EulerAngles(0f, yawDeg, rollDeg)
+            scaleVector = Vector3(dist3D, thickness / 0.008f, thickness / 0.008f)
         }
     }
 
     fun dispose() {
-        activeBeamEntities.clear()
-        activeParticleEntities.clear()
-        activeBurstEntities.clear()
-        currentBurst = null
-        seamBeamPool?.destroyAll()
-        seamBeamPool = null
-        particlePool?.destroyAll()
-        particlePool = null
-        burstPool?.destroyAll()
-        burstPool = null
+        activeConduits.clear()
+        activePulseBeads.clear()
+        conduitPool?.destroyAll()
+        conduitPool = null
+        pulseBeadPool?.destroyAll()
+        pulseBeadPool = null
+        luBanRig = null
+        luBanTetherEntity = null
         rootEntity?.destroy(true)
         rootEntity = null
         for (i in 0 until MAX_CARD_SLOTS) slotConnectors[i] = null

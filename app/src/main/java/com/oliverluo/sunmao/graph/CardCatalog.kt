@@ -4,156 +4,318 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
-import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.round
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-data class RecipeCardPlacement(
-    val instanceId: String,
-    val definitionId: String,
-    val boardX: Float,
-    val boardY: Float,
-    val initialParam: Double? = null,
-    val isTray: Boolean = false,
-)
-
-data class RecipePreset(
-    val id: String,
-    val nameZh: String,
-    val shortLabel: String,
-    val cards: List<RecipeCardPlacement>,
-    val initialEdges: List<Pair<String, String>>,
-    val defaultFoldChain: List<String>,
-    val defaultFoldName: String,
-    val demoDetachCardId: String,
-    val demoRepelCardId: String,
-    val demoRepelTargetId: String,
-)
-
 object CardCatalog {
-    // Source card IDs
-    const val SRC_RECEIPT = "src_receipt"
-    const val SRC_ITINERARY = "src_itinerary"
-    const val SRC_NOISE = "src_noise"
-    const val SRC_NUMBER = "src_number"
+    // ---- Sources (4) ----
+    const val SRC_DIAL = "src_dial"
+    const val SRC_CLOCK = "src_clock"
+    const val SRC_TIMER = "src_timer"
+    const val SRC_TABLE = "src_table"
 
-    // Transform card IDs
-    const val XF_FILTER_GT50 = "xf_filter_gt50"
-    const val XF_GROUP_CAT = "xf_group_cat"
+    // ---- Transforms (10) ----
+    const val XF_FILTER = "xf_filter"
     const val XF_SORT = "xf_sort"
     const val XF_SUM = "xf_sum"
-    const val XF_FX_RATE = "xf_fx_rate"
-    const val XF_DISCOUNT = "xf_discount"
-    const val XF_TEXT_SUMMARY = "xf_text_summary"
-    const val XF_KALEIDOSCOPE = "xf_kaleidoscope"
-    const val XF_PALETTE = "xf_palette"
-    const val XF_RIPPLE = "xf_ripple"
+    const val XF_SCALE = "xf_scale"
+    const val XF_FX = "xf_fx"
+    const val XF_COMPARE = "xf_compare"
+    const val XF_JOIN = "xf_join"
+    const val XF_NOISE = "xf_noise"
+    const val XF_KALEIDO = "xf_kaleido"
+    const val XF_BLEND = "xf_blend"
 
-    // Sink card IDs
-    const val SINK_BAR_CHART = "sink_bar_chart"
-    const val SINK_BUDGET_TABLE = "sink_budget_table"
-    const val SINK_KPI = "sink_kpi"
+    // ---- Sinks (4) ----
     const val SINK_POSTER = "sink_poster"
-    const val SINK_NOTE = "sink_note"
-
-    // Recipe preset IDs
-    const val RECIPE_RECEIPT = "recipe_receipt"
-    const val RECIPE_BUDGET = "recipe_budget"
-    const val RECIPE_POSTER = "recipe_poster"
+    const val SINK_GAUGE = "sink_gauge"
+    const val SINK_RECEIPT = "sink_receipt"
+    const val SINK_CHIME = "sink_chime"
 
     private const val CANVAS_SIZE = 64
+    private const val PIXEL_COUNT = CANVAS_SIZE * CANVAS_SIZE
+    private const val TRIG_SIZE = 1024
+    private const val TRIG_MASK = TRIG_SIZE - 1
 
-    private val receiptPresets: List<List<Triple<String, String, String>>> = listOf(
-        // 0: 今日小票 (sum=493, >50 sum=443)
+    // C-major pentatonic scale from C4 to A5 (10 notes)
+    private val pentatonicNotes: List<Pair<String, Double>> = listOf(
+        "C4" to 261.63,
+        "D4" to 293.66,
+        "E4" to 329.63,
+        "G4" to 392.00,
+        "A4" to 440.00,
+        "C5" to 523.25,
+        "D5" to 587.33,
+        "E5" to 659.25,
+        "G5" to 783.99,
+        "A5" to 880.00,
+    )
+
+    private val tablePresets: List<List<EditableTableRow>> = listOf(
+        // 0: 今日小票 (sum = 481, >50 = 4 rows, sum = 443)
         listOf(
-            Triple("手冲咖啡", "餐饮", "38"),
-            Triple("牛肉面", "餐饮", "58"),
-            Triple("有机草莓", "生鲜", "72"),
-            Triple("蓝牙耳机", "数码", "249"),
-            Triple("矿泉水", "饮品", "12"),
-            Triple("抹茶蛋糕", "甜品", "64"),
+            EditableTableRow("手冲咖啡", "餐饮", 38.0),
+            EditableTableRow("牛肉面", "餐饮", 58.0),
+            EditableTableRow("有机草莓", "生鲜", 72.0),
+            EditableTableRow("蓝牙耳机", "数码", 249.0),
+            EditableTableRow("抹茶蛋糕", "甜品", 64.0),
         ),
-        // 1: 聚餐小票 (sum=588, >50 sum=510)
+        // 1: 旅行预算 (sum = 1008)
         listOf(
-            Triple("炭烤和牛", "餐饮", "198"),
-            Triple("冰鲜刺身", "生鲜", "168"),
-            Triple("梅子气泡", "饮品", "42"),
-            Triple("日式拉面", "餐饮", "56"),
-            Triple("焦糖布丁", "甜品", "36"),
-            Triple("清酒一壶", "饮品", "88"),
+            EditableTableRow("机票", "交通", 420.0),
+            EditableTableRow("酒店", "住宿", 360.0),
+            EditableTableRow("新干线", "交通", 115.0),
+            EditableTableRow("拉面", "餐饮", 68.0),
+            EditableTableRow("门票", "游览", 45.0),
         ),
-        // 2: 超市小票 (sum=480, >50 sum=428)
+        // 2: 木工耗材 (sum = 410)
         listOf(
-            Triple("鲜牛奶", "生鲜", "28"),
-            Triple("进口车厘子", "生鲜", "128"),
-            Triple("无线鼠标", "数码", "159"),
-            Triple("全麦吐司", "餐饮", "24"),
-            Triple("洗衣凝珠", "日用", "65"),
-            Triple("黑巧礼盒", "甜品", "76"),
+            EditableTableRow("花梨木", "木材", 180.0),
+            EditableTableRow("雪松方", "木材", 95.0),
+            EditableTableRow("蜂蜡油", "涂装", 42.0),
+            EditableTableRow("铜榫钉", "五金", 65.0),
+            EditableTableRow("砂纸组", "工具", 28.0),
         ),
     )
 
-    private val itineraryPresets: List<List<Triple<String, String, String>>> = listOf(
-        // 0: 京都3日 (sum=1100 USD, *7.2 = 7920 CNY)
-        listOf(
-            Triple("机票", "交通", "420"),
-            Triple("酒店", "住宿", "360"),
-            Triple("新干线", "交通", "115"),
-            Triple("拉面餐饮", "餐饮", "68"),
-            Triple("门票", "游览", "45"),
-            Triple("伴手礼", "购物", "92"),
+    fun defaultEditableRowsForPreset(presetIndex: Int): List<EditableTableRow> {
+        val idx = presetIndex.coerceIn(0, tablePresets.lastIndex)
+        return tablePresets[idx].toList()
+    }
+
+    // ---- Precomputed LUTs for sub-0.1ms 64x64 procedural synthesis & filters ----
+
+    private val sinLut: IntArray = IntArray(TRIG_SIZE) { i ->
+        round(sin(i * 2.0 * PI / TRIG_SIZE) * 256.0).toInt()
+    }
+
+    private val cosLut: IntArray = IntArray(TRIG_SIZE) { i ->
+        round(cos(i * 2.0 * PI / TRIG_SIZE) * 256.0).toInt()
+    }
+
+    private val sqrtLut: IntArray = IntArray(8193) { i ->
+        round(sqrt(i.toDouble()) * 8.0).toInt()
+    }
+
+    private val radialDistLut: IntArray = IntArray(PIXEL_COUNT)
+    private val radialAngleLut: IntArray = IntArray(PIXEL_COUNT)
+
+    // Neutral indigo-silver-pearl ramp for noise output
+    private val noiseRampLut: IntArray = IntArray(256) { i ->
+        val t = i / 255.0
+        val smoothT = t * t * (3.0 - 2.0 * t) * 0.35 + t * 0.65
+        val r = (18.0 + smoothT * 218.0).toInt().coerceIn(0, 255)
+        val g = (24.0 + smoothT * 218.0).toInt().coerceIn(0, 255)
+        val b = (44.0 + smoothT * 206.0 + sin(smoothT * PI) * 18.0).toInt().coerceIn(0, 255)
+        packArgb(r, g, b)
+    }
+
+    // Warm woodgrain ramp for tree-ring noise style
+    private val ringRampLut: IntArray = IntArray(256) { i ->
+        val t = i / 255.0
+        val r = (36.0 + t * 202.0).toInt().coerceIn(0, 255)
+        val g = (28.0 + t * 176.0).toInt().coerceIn(0, 255)
+        val b = (42.0 + t * 154.0 + sin(t * PI) * 24.0).toInt().coerceIn(0, 255)
+        packArgb(r, g, b)
+    }
+
+    private data class KaleidoPreset(
+        val label: String,
+        val paletteName: String,
+        val folds: Int,
+        val stops: IntArray,
+    )
+
+    private val kaleidoPresets: List<KaleidoPreset> = listOf(
+        KaleidoPreset(
+            label = "翡翠8瓣",
+            paletteName = "翡翠",
+            folds = 8,
+            stops = intArrayOf(0x06262C, 0x0F766E, 0x34D399, 0xA7F3D0, 0xFEF3C7),
         ),
-        // 1: 东京5日 (sum=1600 USD, *7.2 = 11520 CNY)
-        listOf(
-            Triple("往返机票", "交通", "520"),
-            Triple("银座酒店", "住宿", "640"),
-            Triple("地铁周游", "交通", "55"),
-            Triple("寿司怀石", "餐饮", "165"),
-            Triple("美术馆票", "游览", "40"),
-            Triple("秋叶原", "购物", "180"),
+        KaleidoPreset(
+            label = "暮霞6瓣",
+            paletteName = "暮霞",
+            folds = 6,
+            stops = intArrayOf(0x1E1B4B, 0x9D174D, 0xF97316, 0xFBBF24, 0xFEF9C3),
         ),
-        // 2: 大阪4日 (sum=1120 USD, *7.2 = 8064 CNY)
-        listOf(
-            Triple("机票", "交通", "380"),
-            Triple("难波民宿", "住宿", "340"),
-            Triple("关西铁路", "交通", "75"),
-            Triple("道顿堀", "餐饮", "110"),
-            Triple("环球影城", "游览", "95"),
-            Triple("药妆手信", "购物", "120"),
+        KaleidoPreset(
+            label = "青墨8瓣",
+            paletteName = "青墨",
+            folds = 8,
+            stops = intArrayOf(0x0B1528, 0x1E3A5F, 0x38BDF8, 0xBAE6FD, 0xF8FAFC),
+        ),
+        KaleidoPreset(
+            label = "紫微4瓣",
+            paletteName = "紫微",
+            folds = 4,
+            stops = intArrayOf(0x1E103A, 0x6D28D9, 0xC084FC, 0xF472B6, 0xFDF2F8),
         ),
     )
 
-    private val paletteDefs: List<Pair<String, IntArray>> = listOf(
-        "玉石" to intArrayOf(0x0A2E36, 0x147D73, 0x34D399, 0xA7F3D0, 0xFEF3C7),
-        "落日" to intArrayOf(0x1E1B4B, 0x9D174D, 0xF97316, 0xFBBF24, 0xFEF9C3),
-        "青墨" to intArrayOf(0x0F172A, 0x1E3A5F, 0x38BDF8, 0xBAE6FD, 0xF8FAFC),
-        "暮紫" to intArrayOf(0x1E103A, 0x6D28D9, 0xC084FC, 0xF472B6, 0xFDF2F8),
-    )
+    private val kaleidoSrcIdx4 = IntArray(PIXEL_COUNT)
+    private val kaleidoSrcIdx6 = IntArray(PIXEL_COUNT)
+    private val kaleidoSrcIdx8 = IntArray(PIXEL_COUNT)
+    private val kaleidoShimmer4 = IntArray(PIXEL_COUNT)
+    private val kaleidoShimmer6 = IntArray(PIXEL_COUNT)
+    private val kaleidoShimmer8 = IntArray(PIXEL_COUNT)
+    private val kaleidoPaletteLuts: Array<IntArray>
+
+    init {
+        val cx = (CANVAS_SIZE - 1) * 0.5
+        val cy = (CANVAS_SIZE - 1) * 0.5
+        for (y in 0 until CANVAS_SIZE) {
+            val dy = y - cy
+            val rowOff = y * CANVAS_SIZE
+            for (x in 0 until CANVAS_SIZE) {
+                val dx = x - cx
+                radialDistLut[rowOff + x] = round(hypot(dx, dy) * 8.0).toInt()
+                var ang = atan2(dy, dx)
+                if (ang < 0.0) ang += 2.0 * PI
+                radialAngleLut[rowOff + x] = round(ang / (2.0 * PI) * TRIG_SIZE).toInt() and TRIG_MASK
+            }
+        }
+        buildKaleidoLut(4, kaleidoSrcIdx4, kaleidoShimmer4)
+        buildKaleidoLut(6, kaleidoSrcIdx6, kaleidoShimmer6)
+        buildKaleidoLut(8, kaleidoSrcIdx8, kaleidoShimmer8)
+        kaleidoPaletteLuts = Array(kaleidoPresets.size) { idx ->
+            buildPaletteLut(kaleidoPresets[idx].stops)
+        }
+    }
+
+    // ---- All 18 Card Definitions (4 Sources + 10 Transforms + 4 Sinks) ----
 
     val allDefinitions: List<CardDefinition> = listOf(
-        // ---- SOURCES (4) ----
+        // 1. SRC_DIAL
         CardDefinition(
-            id = SRC_RECEIPT,
-            title = "小票明细",
+            id = SRC_DIAL,
+            title = "旋钮",
             role = CardRole.SOURCE,
-            inputType = null,
-            outputType = PortType.TABLE,
+            inputPorts = emptyList(),
+            outputType = PortType.NUMBER,
             defaultParam = CardParam(
-                key = "batch",
-                labelZh = "小票",
+                key = "value",
+                labelZh = "数值",
+                value = 45.0,
+                min = 0.0,
+                max = 100.0,
+                step = 5.0,
+            ),
+            primaryTenonGroup = PortType.NUMBER,
+            evaluator = { _, state ->
+                DataValue.NumberVal(
+                    value = round2(state.paramValue),
+                    unit = "",
+                    label = "旋钮",
+                    minHint = 0.0,
+                    maxHint = 100.0,
+                )
+            },
+        ),
+        // 2. SRC_CLOCK
+        CardDefinition(
+            id = SRC_CLOCK,
+            title = "时钟",
+            role = CardRole.SOURCE,
+            inputPorts = emptyList(),
+            outputType = PortType.NUMBER,
+            defaultParam = CardParam(
+                key = "unit",
+                labelZh = "单位",
                 value = 0.0,
                 min = 0.0,
                 max = 2.0,
                 step = 1.0,
-                optionLabels = listOf("今日小票", "聚餐小票", "超市小票"),
+                optionLabels = listOf("秒", "分", "时"),
             ),
-            evaluator = { _, param ->
-                val idx = round(param).toInt().coerceIn(0, receiptPresets.lastIndex)
-                val rows = receiptPresets[idx].map { (item, cat, amt) ->
-                    mapOf("项目" to item, "分类" to cat, "金额" to amt)
+            primaryTenonGroup = PortType.NUMBER,
+            evaluator = { _, state ->
+                val secs = state.clockSeconds.coerceAtLeast(0.0)
+                when (round(state.paramValue).toInt().coerceIn(0, 2)) {
+                    0 -> DataValue.NumberVal(
+                        value = round2(secs % 60.0),
+                        unit = "s",
+                        label = "秒",
+                        minHint = 0.0,
+                        maxHint = 60.0,
+                    )
+                    1 -> DataValue.NumberVal(
+                        value = round2((secs / 60.0) % 60.0),
+                        unit = "m",
+                        label = "分",
+                        minHint = 0.0,
+                        maxHint = 60.0,
+                    )
+                    else -> DataValue.NumberVal(
+                        value = round2((secs / 3600.0) % 24.0),
+                        unit = "h",
+                        label = "时",
+                        minHint = 0.0,
+                        maxHint = 24.0,
+                    )
+                }
+            },
+        ),
+        // 3. SRC_TIMER
+        CardDefinition(
+            id = SRC_TIMER,
+            title = "番茄钟",
+            role = CardRole.SOURCE,
+            inputPorts = emptyList(),
+            outputType = PortType.NUMBER,
+            defaultParam = CardParam(
+                key = "duration",
+                labelZh = "时长",
+                value = 60.0,
+                min = 30.0,
+                max = 1500.0,
+                step = 30.0,
+            ),
+            primaryTenonGroup = PortType.NUMBER,
+            evaluator = { _, state ->
+                val duration = state.paramValue.coerceAtLeast(1.0)
+                val remaining = round2((duration - state.clockSeconds).coerceAtLeast(0.0))
+                DataValue.NumberVal(
+                    value = remaining,
+                    unit = "s",
+                    label = "剩余",
+                    minHint = 0.0,
+                    maxHint = duration,
+                )
+            },
+        ),
+        // 4. SRC_TABLE
+        CardDefinition(
+            id = SRC_TABLE,
+            title = "记账表",
+            role = CardRole.SOURCE,
+            inputPorts = emptyList(),
+            outputType = PortType.TABLE,
+            defaultParam = CardParam(
+                key = "preset",
+                labelZh = "账本",
+                value = 0.0,
+                min = 0.0,
+                max = 2.0,
+                step = 1.0,
+                optionLabels = listOf("今日小票", "旅行预算", "木工耗材"),
+            ),
+            primaryTenonGroup = PortType.TABLE,
+            evaluator = { _, state ->
+                val sourceRows = if (state.editableRows.isNotEmpty()) {
+                    state.editableRows
+                } else {
+                    defaultEditableRowsForPreset(round(state.paramValue).toInt())
+                }
+                val rows = sourceRows.map { row ->
+                    mapOf(
+                        "项目" to row.item,
+                        "分类" to row.category,
+                        "金额" to formatCompactNumber(row.amount),
+                    )
                 }
                 DataValue.Table(
                     columns = listOf("项目", "分类", "金额"),
@@ -163,78 +325,13 @@ object CardCatalog {
                 )
             },
         ),
-        CardDefinition(
-            id = SRC_ITINERARY,
-            title = "行程单",
-            role = CardRole.SOURCE,
-            inputType = null,
-            outputType = PortType.TABLE,
-            defaultParam = CardParam(
-                key = "trip",
-                labelZh = "行程",
-                value = 0.0,
-                min = 0.0,
-                max = 2.0,
-                step = 1.0,
-                optionLabels = listOf("京都3日", "东京5日", "大阪4日"),
-            ),
-            evaluator = { _, param ->
-                val idx = round(param).toInt().coerceIn(0, itineraryPresets.lastIndex)
-                val rows = itineraryPresets[idx].map { (item, cat, amt) ->
-                    mapOf("项目" to item, "分类" to cat, "金额($)" to amt)
-                }
-                DataValue.Table(
-                    columns = listOf("项目", "分类", "金额($)"),
-                    rows = rows,
-                    labelColumn = "项目",
-                    valueColumn = "金额($)",
-                )
-            },
-        ),
-        CardDefinition(
-            id = SRC_NOISE,
-            title = "噪点画布",
-            role = CardRole.SOURCE,
-            inputType = null,
-            outputType = PortType.VISUAL,
-            defaultParam = CardParam(
-                key = "seed",
-                labelZh = "种子",
-                value = 1.0,
-                min = 1.0,
-                max = 6.0,
-                step = 1.0,
-            ),
-            evaluator = { _, param ->
-                val seed = round(param).toInt().coerceIn(1, 6)
-                generateNoiseCanvas(CANVAS_SIZE, CANVAS_SIZE, seed)
-            },
-        ),
-        CardDefinition(
-            id = SRC_NUMBER,
-            title = "数值源",
-            role = CardRole.SOURCE,
-            inputType = null,
-            outputType = PortType.NUMBER,
-            defaultParam = CardParam(
-                key = "value",
-                labelZh = "数值",
-                value = 100.0,
-                min = 50.0,
-                max = 500.0,
-                step = 50.0,
-            ),
-            evaluator = { _, param ->
-                DataValue.NumberVal(value = round2(param), unit = "¥", label = "数值")
-            },
-        ),
 
-        // ---- TRANSFORMS (10) ----
+        // 5. XF_FILTER
         CardDefinition(
-            id = XF_FILTER_GT50,
-            title = "筛选>50",
+            id = XF_FILTER,
+            title = "筛选",
             role = CardRole.TRANSFORM,
-            inputType = PortType.TABLE,
+            inputPorts = listOf(PortType.TABLE),
             outputType = PortType.TABLE,
             defaultParam = CardParam(
                 key = "threshold",
@@ -244,54 +341,22 @@ object CardCatalog {
                 max = 200.0,
                 step = 25.0,
             ),
-            evaluator = { input, param ->
-                val table = input as? DataValue.Table ?: return@CardDefinition DataValue.Stale
+            primaryTenonGroup = PortType.TABLE,
+            evaluator = { inputs, state ->
+                val table = inputs.firstOrNull() as? DataValue.Table ?: return@CardDefinition DataValue.Stale
                 val valCol = resolveValueColumn(table)
                 val (kept, dropped) = table.rows.partition { row ->
-                    parseNumeric(row[valCol]) > param
+                    parseNumeric(row[valCol]) > state.paramValue
                 }
                 table.copy(rows = kept, filteredOutRows = dropped)
             },
         ),
-        CardDefinition(
-            id = XF_GROUP_CAT,
-            title = "按类分组",
-            role = CardRole.TRANSFORM,
-            inputType = PortType.TABLE,
-            outputType = PortType.TABLE,
-            defaultParam = null,
-            evaluator = { input, _ ->
-                val table = input as? DataValue.Table ?: return@CardDefinition DataValue.Stale
-                val catCol = when {
-                    "分类" in table.columns -> "分类"
-                    table.labelColumn.isNotBlank() -> table.labelColumn
-                    else -> table.columns.firstOrNull().orEmpty()
-                }
-                val valCol = resolveValueColumn(table)
-                val outValCol = if (isUsdTable(table)) valCol else "金额"
-                val totals = LinkedHashMap<String, Double>()
-                for (row in table.rows) {
-                    val key = row[catCol].orEmpty().ifBlank { "其他" }
-                    totals[key] = (totals[key] ?: 0.0) + parseNumeric(row[valCol])
-                }
-                val sortedRows = totals.entries
-                    .sortedByDescending { it.value }
-                    .map { (cat, sum) ->
-                        mapOf("分类" to cat, outValCol to formatCompactNumber(sum))
-                    }
-                DataValue.Table(
-                    columns = listOf("分类", outValCol),
-                    rows = sortedRows,
-                    labelColumn = "分类",
-                    valueColumn = outValCol,
-                )
-            },
-        ),
+        // 6. XF_SORT
         CardDefinition(
             id = XF_SORT,
             title = "排序",
             role = CardRole.TRANSFORM,
-            inputType = PortType.TABLE,
+            inputPorts = listOf(PortType.TABLE),
             outputType = PortType.TABLE,
             defaultParam = CardParam(
                 key = "order",
@@ -302,10 +367,11 @@ object CardCatalog {
                 step = 1.0,
                 optionLabels = listOf("降序", "升序"),
             ),
-            evaluator = { input, param ->
-                val table = input as? DataValue.Table ?: return@CardDefinition DataValue.Stale
+            primaryTenonGroup = PortType.TABLE,
+            evaluator = { inputs, state ->
+                val table = inputs.firstOrNull() as? DataValue.Table ?: return@CardDefinition DataValue.Stale
                 val valCol = resolveValueColumn(table)
-                val ascending = round(param).toInt() == 1
+                val ascending = round(state.paramValue).toInt() == 1
                 val sorted = if (ascending) {
                     table.rows.sortedBy { parseNumeric(it[valCol]) }
                 } else {
@@ -314,229 +380,394 @@ object CardCatalog {
                 table.copy(rows = sorted)
             },
         ),
+        // 7. XF_SUM
         CardDefinition(
             id = XF_SUM,
-            title = "聚合求和",
+            title = "求和",
             role = CardRole.TRANSFORM,
-            inputType = PortType.TABLE,
+            inputPorts = listOf(PortType.TABLE),
             outputType = PortType.NUMBER,
             defaultParam = null,
-            evaluator = { input, _ ->
-                val table = input as? DataValue.Table ?: return@CardDefinition DataValue.Stale
+            primaryTenonGroup = PortType.NUMBER,
+            evaluator = { inputs, _ ->
+                val table = inputs.firstOrNull() as? DataValue.Table ?: return@CardDefinition DataValue.Stale
                 val valCol = resolveValueColumn(table)
                 var sum = 0.0
                 for (row in table.rows) {
                     sum += parseNumeric(row[valCol])
                 }
-                val unit = if (isUsdTable(table)) "$" else "¥"
+                val rounded = round2(sum)
                 DataValue.NumberVal(
-                    value = round2(sum),
-                    unit = unit,
+                    value = rounded,
+                    unit = "¥",
                     label = "合计",
                     itemCount = table.rows.size,
+                    minHint = 0.0,
+                    maxHint = maxOf(500.0, abs(rounded)),
                 )
             },
         ),
+        // 8. XF_SCALE
         CardDefinition(
-            id = XF_FX_RATE,
-            title = "汇率×7.2",
+            id = XF_SCALE,
+            title = "倍率",
             role = CardRole.TRANSFORM,
-            inputType = PortType.NUMBER,
-            outputType = PortType.NUMBER,
-            defaultParam = CardParam(
-                key = "rate",
-                labelZh = "汇率",
-                value = 7.2,
-                min = 6.0,
-                max = 8.4,
-                step = 0.6,
-            ),
-            evaluator = { input, param ->
-                val num = input as? DataValue.NumberVal ?: return@CardDefinition DataValue.Stale
-                DataValue.NumberVal(
-                    value = round2(num.value * param),
-                    unit = "¥",
-                    label = "折合",
-                )
-            },
-        ),
-        CardDefinition(
-            id = XF_DISCOUNT,
-            title = "折扣×0.8",
-            role = CardRole.TRANSFORM,
-            inputType = PortType.NUMBER,
+            inputPorts = listOf(PortType.NUMBER),
             outputType = PortType.NUMBER,
             defaultParam = CardParam(
                 key = "factor",
-                labelZh = "折扣",
-                value = 0.8,
+                labelZh = "倍率",
+                value = 2.0,
                 min = 0.5,
-                max = 0.9,
-                step = 0.1,
+                max = 5.0,
+                step = 0.5,
             ),
-            evaluator = { input, param ->
-                val num = input as? DataValue.NumberVal ?: return@CardDefinition DataValue.Stale
+            primaryTenonGroup = PortType.NUMBER,
+            evaluator = { inputs, state ->
+                val num = inputs.firstOrNull() as? DataValue.NumberVal ?: return@CardDefinition DataValue.Stale
+                val scaled = round2(num.value * state.paramValue)
                 DataValue.NumberVal(
-                    value = round2(num.value * param),
+                    value = scaled,
                     unit = num.unit,
-                    label = "折后",
+                    label = "倍率",
+                    itemCount = num.itemCount,
+                    minHint = round2(num.minHint * state.paramValue),
+                    maxHint = maxOf(100.0, round2(abs(num.maxHint * state.paramValue))),
                 )
             },
         ),
+        // 9. XF_FX
         CardDefinition(
-            id = XF_TEXT_SUMMARY,
-            title = "文字摘要",
+            id = XF_FX,
+            title = "汇率",
             role = CardRole.TRANSFORM,
-            inputType = PortType.TABLE,
-            outputType = PortType.TEXT,
-            defaultParam = null,
-            evaluator = { input, _ ->
-                val table = input as? DataValue.Table ?: return@CardDefinition DataValue.Stale
-                val labelCol = table.labelColumn.ifBlank { table.columns.firstOrNull().orEmpty() }
-                val valCol = resolveValueColumn(table)
-                val unit = if (isUsdTable(table)) "$" else "¥"
-                if (table.rows.isEmpty()) {
-                    DataValue.TextVal(text = "共0笔 · 合计${unit}0", headline = "暂无记录")
-                } else {
-                    var sum = 0.0
-                    var topRow = table.rows.first()
-                    var topVal = Double.NEGATIVE_INFINITY
-                    for (row in table.rows) {
-                        val v = parseNumeric(row[valCol])
-                        sum += v
-                        if (v > topVal) {
-                            topVal = v
-                            topRow = row
-                        }
-                    }
-                    val topLabel = topRow[labelCol].orEmpty().ifBlank { "最高项" }
-                    val headline = "$topLabel $unit${formatCompactNumber(topVal)}"
-                    val text = "共${table.rows.size}笔 · 合计$unit${formatCompactNumber(sum)}"
-                    DataValue.TextVal(text = text, headline = headline)
-                }
-            },
-        ),
-        CardDefinition(
-            id = XF_KALEIDOSCOPE,
-            title = "万花筒",
-            role = CardRole.TRANSFORM,
-            inputType = PortType.VISUAL,
-            outputType = PortType.VISUAL,
+            inputPorts = listOf(PortType.NUMBER),
+            outputType = PortType.NUMBER,
             defaultParam = CardParam(
-                key = "folds",
-                labelZh = "瓣数",
-                value = 2.0,
+                key = "currency",
+                labelZh = "币种",
+                value = 0.0,
                 min = 0.0,
                 max = 2.0,
                 step = 1.0,
-                optionLabels = listOf("4瓣", "6瓣", "8瓣"),
+                optionLabels = listOf("美元×7.2", "日元×0.05", "欧元×7.8"),
             ),
-            evaluator = { input, param ->
-                val vis = input as? DataValue.VisualVal ?: return@CardDefinition DataValue.Stale
-                val idx = round(param).toInt().coerceIn(0, 2)
-                val folds = when (idx) {
-                    0 -> 4
-                    1 -> 6
-                    else -> 8
+            primaryTenonGroup = PortType.NUMBER,
+            evaluator = { inputs, state ->
+                val num = inputs.firstOrNull() as? DataValue.NumberVal ?: return@CardDefinition DataValue.Stale
+                val rate = when (round(state.paramValue).toInt().coerceIn(0, 2)) {
+                    0 -> 7.2
+                    1 -> 0.05
+                    else -> 7.8
                 }
-                applyKaleidoscope(vis, folds)
+                val converted = round2(num.value * rate)
+                DataValue.NumberVal(
+                    value = converted,
+                    unit = "¥",
+                    label = "折合",
+                    itemCount = num.itemCount,
+                    minHint = 0.0,
+                    maxHint = maxOf(100.0, round2(abs(num.maxHint * rate))),
+                )
             },
         ),
+        // 10. XF_COMPARE (2-input NUMBER merge)
         CardDefinition(
-            id = XF_PALETTE,
-            title = "色谱着色",
+            id = XF_COMPARE,
+            title = "比大小",
             role = CardRole.TRANSFORM,
-            inputType = PortType.VISUAL,
-            outputType = PortType.VISUAL,
+            inputPorts = listOf(PortType.NUMBER, PortType.NUMBER),
+            outputType = PortType.NUMBER,
+            inputPortLabels = listOf("A", "B"),
             defaultParam = CardParam(
-                key = "palette",
-                labelZh = "色谱",
+                key = "mode",
+                labelZh = "方式",
+                value = 0.0,
+                min = 0.0,
+                max = 2.0,
+                step = 1.0,
+                optionLabels = listOf("差值", "取大", "占比%"),
+            ),
+            primaryTenonGroup = PortType.NUMBER,
+            evaluator = { inputs, state ->
+                val in0 = inputs.getOrNull(0) ?: DataValue.Empty
+                val in1 = inputs.getOrNull(1) ?: DataValue.Empty
+                if (in0 is DataValue.Stale || in1 is DataValue.Stale) {
+                    return@CardDefinition DataValue.Stale
+                }
+                val a = in0 as? DataValue.NumberVal
+                val b = in1 as? DataValue.NumberVal
+                if (a != null && b == null && in1 is DataValue.Empty) {
+                    return@CardDefinition a.copy(label = "待接B")
+                }
+                if (b != null && a == null && in0 is DataValue.Empty) {
+                    return@CardDefinition b.copy(label = "待接A")
+                }
+                if (a == null || b == null) {
+                    return@CardDefinition DataValue.Stale
+                }
+                when (round(state.paramValue).toInt().coerceIn(0, 2)) {
+                    0 -> {
+                        val diff = round2(a.value - b.value)
+                        val bound = maxOf(100.0, abs(a.maxHint), abs(b.maxHint), abs(diff))
+                        DataValue.NumberVal(
+                            value = diff,
+                            unit = a.unit.ifEmpty { b.unit },
+                            label = "差值",
+                            minHint = -bound,
+                            maxHint = bound,
+                        )
+                    }
+                    1 -> {
+                        val maxV = round2(maxOf(a.value, b.value))
+                        DataValue.NumberVal(
+                            value = maxV,
+                            unit = if (a.value >= b.value) a.unit else b.unit,
+                            label = "取大",
+                            minHint = minOf(a.minHint, b.minHint),
+                            maxHint = maxOf(a.maxHint, b.maxHint, abs(maxV)),
+                        )
+                    }
+                    else -> {
+                        val pct = if (abs(b.value) > 1e-9) round2((a.value / b.value) * 100.0) else 0.0
+                        DataValue.NumberVal(
+                            value = pct,
+                            unit = "%",
+                            label = "占比",
+                            minHint = 0.0,
+                            maxHint = maxOf(100.0, abs(pct)),
+                        )
+                    }
+                }
+            },
+        ),
+        // 11. XF_JOIN (2-input TABLE merge)
+        CardDefinition(
+            id = XF_JOIN,
+            title = "并表",
+            role = CardRole.TRANSFORM,
+            inputPorts = listOf(PortType.TABLE, PortType.TABLE),
+            outputType = PortType.TABLE,
+            inputPortLabels = listOf("主表", "附表"),
+            defaultParam = CardParam(
+                key = "mode",
+                labelZh = "模式",
+                value = 0.0,
+                min = 0.0,
+                max = 1.0,
+                step = 1.0,
+                optionLabels = listOf("拼接", "按类合并"),
+            ),
+            primaryTenonGroup = PortType.TABLE,
+            evaluator = { inputs, state ->
+                val in0 = inputs.getOrNull(0) ?: DataValue.Empty
+                val in1 = inputs.getOrNull(1) ?: DataValue.Empty
+                if (in0 is DataValue.Stale || in1 is DataValue.Stale) {
+                    return@CardDefinition DataValue.Stale
+                }
+                val t0 = in0 as? DataValue.Table
+                val t1 = in1 as? DataValue.Table
+                if (t0 != null && t1 == null && in1 is DataValue.Empty) {
+                    return@CardDefinition t0
+                }
+                if (t1 != null && t0 == null && in0 is DataValue.Empty) {
+                    return@CardDefinition t1
+                }
+                if (t0 == null || t1 == null) {
+                    return@CardDefinition DataValue.Stale
+                }
+                val mode = round(state.paramValue).toInt().coerceIn(0, 1)
+                if (mode == 0) {
+                    val cols = LinkedHashSet<String>()
+                    cols.addAll(t0.columns)
+                    cols.addAll(t1.columns)
+                    DataValue.Table(
+                        columns = cols.toList(),
+                        rows = t0.rows + t1.rows,
+                        labelColumn = t0.labelColumn.ifBlank { t1.labelColumn },
+                        valueColumn = resolveValueColumn(t0).ifBlank { resolveValueColumn(t1) },
+                    )
+                } else {
+                    val totals = LinkedHashMap<String, Double>()
+                    val valCol0 = resolveValueColumn(t0)
+                    val catCol0 = resolveCategoryColumn(t0)
+                    for (row in t0.rows) {
+                        val key = row[catCol0].orEmpty().ifBlank { "其他" }
+                        totals[key] = (totals[key] ?: 0.0) + parseNumeric(row[valCol0])
+                    }
+                    val valCol1 = resolveValueColumn(t1)
+                    val catCol1 = resolveCategoryColumn(t1)
+                    for (row in t1.rows) {
+                        val key = row[catCol1].orEmpty().ifBlank { "其他" }
+                        totals[key] = (totals[key] ?: 0.0) + parseNumeric(row[valCol1])
+                    }
+                    val mergedRows = totals.entries
+                        .sortedByDescending { it.value }
+                        .map { (cat, sum) ->
+                            mapOf("分类" to cat, "金额" to formatCompactNumber(sum))
+                        }
+                    DataValue.Table(
+                        columns = listOf("分类", "金额"),
+                        rows = mergedRows,
+                        labelColumn = "分类",
+                        valueColumn = "金额",
+                    )
+                }
+            },
+        ),
+        // 12. XF_NOISE (NUMBER -> IMAGE, fast 64x64 procedural synthesis)
+        CardDefinition(
+            id = XF_NOISE,
+            title = "噪点图",
+            role = CardRole.TRANSFORM,
+            inputPorts = listOf(PortType.NUMBER),
+            outputType = PortType.IMAGE,
+            defaultParam = CardParam(
+                key = "style",
+                labelZh = "纹理",
+                value = 0.0,
+                min = 0.0,
+                max = 2.0,
+                step = 1.0,
+                optionLabels = listOf("云纹", "细胞", "年轮"),
+            ),
+            primaryTenonGroup = PortType.IMAGE,
+            evaluator = { inputs, state ->
+                val num = inputs.firstOrNull() as? DataValue.NumberVal ?: return@CardDefinition DataValue.Stale
+                val style = round(state.paramValue).toInt().coerceIn(0, 2)
+                generateFastNoise64(num.value, style)
+            },
+        ),
+        // 13. XF_KALEIDO (IMAGE -> IMAGE, precomputed polar mirror LUT + palette LUT)
+        CardDefinition(
+            id = XF_KALEIDO,
+            title = "万花筒",
+            role = CardRole.TRANSFORM,
+            inputPorts = listOf(PortType.IMAGE),
+            outputType = PortType.IMAGE,
+            defaultParam = CardParam(
+                key = "preset",
+                labelZh = "棱镜",
                 value = 0.0,
                 min = 0.0,
                 max = 3.0,
                 step = 1.0,
-                optionLabels = listOf("玉石", "落日", "青墨", "暮紫"),
+                optionLabels = listOf("翡翠8瓣", "暮霞6瓣", "青墨8瓣", "紫微4瓣"),
             ),
-            evaluator = { input, param ->
-                val vis = input as? DataValue.VisualVal ?: return@CardDefinition DataValue.Stale
-                val idx = round(param).toInt().coerceIn(0, paletteDefs.lastIndex)
-                applyPalette(vis, paletteDefs[idx].first, paletteDefs[idx].second)
+            primaryTenonGroup = PortType.IMAGE,
+            evaluator = { inputs, state ->
+                val img = inputs.firstOrNull() as? DataValue.ImageVal ?: return@CardDefinition DataValue.Stale
+                val presetIdx = round(state.paramValue).toInt().coerceIn(0, kaleidoPresets.lastIndex)
+                applyFastKaleido(img, presetIdx)
             },
         ),
+        // 14. XF_BLEND (2-input IMAGE merge)
         CardDefinition(
-            id = XF_RIPPLE,
-            title = "波纹扭曲",
+            id = XF_BLEND,
+            title = "叠图",
             role = CardRole.TRANSFORM,
-            inputType = PortType.VISUAL,
-            outputType = PortType.VISUAL,
+            inputPorts = listOf(PortType.IMAGE, PortType.IMAGE),
+            outputType = PortType.IMAGE,
+            inputPortLabels = listOf("底图", "叠图"),
             defaultParam = CardParam(
-                key = "intensity",
-                labelZh = "强度",
-                value = 3.0,
-                min = 1.0,
-                max = 5.0,
+                key = "mode",
+                labelZh = "混合",
+                value = 0.0,
+                min = 0.0,
+                max = 2.0,
                 step = 1.0,
+                optionLabels = listOf("滤色", "柔光", "波纹"),
             ),
-            evaluator = { input, param ->
-                val vis = input as? DataValue.VisualVal ?: return@CardDefinition DataValue.Stale
-                applyRippleWarp(vis, param.coerceIn(1.0, 5.0))
+            primaryTenonGroup = PortType.IMAGE,
+            evaluator = { inputs, state ->
+                val in0 = inputs.getOrNull(0) ?: DataValue.Empty
+                val in1 = inputs.getOrNull(1) ?: DataValue.Empty
+                if (in0 is DataValue.Stale || in1 is DataValue.Stale) {
+                    return@CardDefinition DataValue.Stale
+                }
+                val base = in0 as? DataValue.ImageVal
+                val over = in1 as? DataValue.ImageVal
+                if (base != null && over == null && in1 is DataValue.Empty) {
+                    return@CardDefinition base.copy(blendMode = "待接叠图")
+                }
+                if (over != null && base == null && in0 is DataValue.Empty) {
+                    return@CardDefinition over.copy(blendMode = "待接底图")
+                }
+                if (base == null || over == null) {
+                    return@CardDefinition DataValue.Stale
+                }
+                val mode = round(state.paramValue).toInt().coerceIn(0, 2)
+                applyFastBlend(base, over, mode)
             },
         ),
 
-        // ---- SINKS (5) ----
-        CardDefinition(
-            id = SINK_BAR_CHART,
-            title = "柱状图",
-            role = CardRole.SINK,
-            inputType = PortType.TABLE,
-            outputType = null,
-            defaultParam = null,
-            evaluator = { input, _ ->
-                input as? DataValue.Table ?: DataValue.Stale
-            },
-        ),
-        CardDefinition(
-            id = SINK_BUDGET_TABLE,
-            title = "预算表",
-            role = CardRole.SINK,
-            inputType = PortType.TABLE,
-            outputType = null,
-            defaultParam = null,
-            evaluator = { input, _ ->
-                input as? DataValue.Table ?: DataValue.Stale
-            },
-        ),
-        CardDefinition(
-            id = SINK_KPI,
-            title = "数字大屏",
-            role = CardRole.SINK,
-            inputType = PortType.NUMBER,
-            outputType = null,
-            defaultParam = null,
-            evaluator = { input, _ ->
-                input as? DataValue.NumberVal ?: DataValue.Stale
-            },
-        ),
+        // 15. SINK_POSTER
         CardDefinition(
             id = SINK_POSTER,
-            title = "海报框",
+            title = "壁画",
             role = CardRole.SINK,
-            inputType = PortType.VISUAL,
+            inputPorts = listOf(PortType.IMAGE),
             outputType = null,
             defaultParam = null,
-            evaluator = { input, _ ->
-                input as? DataValue.VisualVal ?: DataValue.Stale
+            primaryTenonGroup = PortType.IMAGE,
+            evaluator = { inputs, _ ->
+                inputs.firstOrNull() as? DataValue.ImageVal ?: DataValue.Stale
             },
         ),
+        // 16. SINK_GAUGE
         CardDefinition(
-            id = SINK_NOTE,
-            title = "摘要卡",
+            id = SINK_GAUGE,
+            title = "表盘",
             role = CardRole.SINK,
-            inputType = PortType.TEXT,
+            inputPorts = listOf(PortType.NUMBER),
             outputType = null,
             defaultParam = null,
-            evaluator = { input, _ ->
-                input as? DataValue.TextVal ?: DataValue.Stale
+            primaryTenonGroup = PortType.NUMBER,
+            evaluator = { inputs, _ ->
+                inputs.firstOrNull() as? DataValue.NumberVal ?: DataValue.Stale
+            },
+        ),
+        // 17. SINK_RECEIPT
+        CardDefinition(
+            id = SINK_RECEIPT,
+            title = "小票机",
+            role = CardRole.SINK,
+            inputPorts = listOf(PortType.TABLE),
+            outputType = null,
+            defaultParam = null,
+            primaryTenonGroup = PortType.TABLE,
+            evaluator = { inputs, _ ->
+                inputs.firstOrNull() as? DataValue.Table ?: DataValue.Stale
+            },
+        ),
+        // 18. SINK_CHIME
+        CardDefinition(
+            id = SINK_CHIME,
+            title = "木琴",
+            role = CardRole.SINK,
+            inputPorts = listOf(PortType.NUMBER),
+            outputType = null,
+            defaultParam = null,
+            primaryTenonGroup = PortType.NUMBER,
+            evaluator = { inputs, _ ->
+                val num = inputs.firstOrNull() as? DataValue.NumberVal ?: return@CardDefinition DataValue.Stale
+                val span = num.maxHint - num.minHint
+                val noteIdx = if (span > 1e-6 && num.value >= num.minHint && num.value <= num.maxHint) {
+                    round(((num.value - num.minHint) / span) * pentatonicNotes.lastIndex)
+                        .toInt()
+                        .coerceIn(0, pentatonicNotes.lastIndex)
+                } else {
+                    abs(round(num.value).toInt()) % pentatonicNotes.size
+                }
+                val (noteName, freqHz) = pentatonicNotes[noteIdx]
+                DataValue.NumberVal(
+                    value = round2(num.value),
+                    unit = noteName,
+                    label = "${freqHz.toInt()}Hz",
+                    itemCount = noteIdx,
+                    minHint = num.minHint,
+                    maxHint = num.maxHint,
+                )
             },
         ),
     )
@@ -545,90 +776,27 @@ object CardCatalog {
 
     fun byId(id: String): CardDefinition? = definitionMap[id]
 
-    val recipes: List<RecipePreset> = listOf(
-        // Default launch recipe: launch directly into Poster Studio
-        RecipePreset(
-            id = RECIPE_POSTER,
-            nameZh = "配方三·空间海报工坊",
-            shortLabel = "配方3·海报",
-            cards = listOf(
-                RecipeCardPlacement("r3_noise", SRC_NOISE, -0.56f, 0.08f),
-                RecipeCardPlacement("r3_kal", XF_KALEIDOSCOPE, -0.22f, 0.08f),
-                RecipeCardPlacement("r3_pal", XF_PALETTE, 0.12f, 0.08f),
-                // Hero Poster Sink is 1.35x wider (0.459m), so center = 0.12 + 0.17 + 0.2295 = +0.52f
-                RecipeCardPlacement("r3_post", SINK_POSTER, 0.52f, 0.08f),
-                // Lower angled spare tool tray (70% scale, worldY = 1.32m -> boardY = -0.18f, pitch = -25°)
-                RecipeCardPlacement("r3_rip", XF_RIPPLE, -0.18f, -0.18f, isTray = true),
-                RecipeCardPlacement("r3_num", SRC_NUMBER, 0.18f, -0.18f, isTray = true),
-            ),
-            initialEdges = listOf(
-                "r3_noise" to "r3_kal",
-                "r3_kal" to "r3_pal",
-                "r3_pal" to "r3_post",
-            ),
-            defaultFoldChain = listOf("r3_kal", "r3_pal"),
-            defaultFoldName = "玉石滤镜",
-            demoDetachCardId = "r3_kal",
-            demoRepelCardId = "r3_num",
-            demoRepelTargetId = "r3_rip",
-        ),
-        RecipePreset(
-            id = RECIPE_RECEIPT,
-            nameZh = "配方一·小票秒出图",
-            shortLabel = "配方1·小票",
-            cards = listOf(
-                RecipeCardPlacement("r1_src", SRC_RECEIPT, -0.34f, 0.08f),
-                RecipeCardPlacement("r1_flt", XF_FILTER_GT50, 0.00f, 0.08f),
-                RecipeCardPlacement("r1_sum", XF_SUM, 0.34f, 0.08f),
-                // Lower angled spare tool tray kept left-of-center so x=+0.34 is completely clear for printed receipt!
-                RecipeCardPlacement("r1_bar", SINK_BAR_CHART, -0.28f, -0.18f, isTray = true),
-                RecipeCardPlacement("r1_vis", XF_KALEIDOSCOPE, 0.02f, -0.18f, isTray = true),
-            ),
-            initialEdges = listOf("r1_src" to "r1_flt", "r1_flt" to "r1_sum"),
-            defaultFoldChain = listOf("r1_flt", "r1_sum"),
-            defaultFoldName = "大额求和",
-            demoDetachCardId = "r1_flt",
-            demoRepelCardId = "r1_vis",
-            demoRepelTargetId = "r1_sum",
-        ),
-        RecipePreset(
-            id = RECIPE_BUDGET,
-            nameZh = "配方二·行程算预算",
-            shortLabel = "配方2·预算",
-            cards = listOf(
-                RecipeCardPlacement("r2_src", SRC_ITINERARY, -0.68f, 0.08f),
-                RecipeCardPlacement("r2_grp", XF_GROUP_CAT, -0.34f, 0.08f),
-                RecipeCardPlacement("r2_sum", XF_SUM, 0.00f, 0.08f),
-                RecipeCardPlacement("r2_fx", XF_FX_RATE, 0.34f, 0.08f),
-                RecipeCardPlacement("r2_kpi", SINK_KPI, 0.68f, 0.08f),
-            ),
-            initialEdges = listOf(
-                "r2_src" to "r2_grp",
-                "r2_grp" to "r2_sum",
-                "r2_sum" to "r2_fx",
-                "r2_fx" to "r2_kpi",
-            ),
-            defaultFoldChain = listOf("r2_grp", "r2_sum", "r2_fx"),
-            defaultFoldName = "总预算器",
-            demoDetachCardId = "r2_sum",
-            demoRepelCardId = "r2_fx",
-            demoRepelTargetId = "r2_grp",
-        ),
-    )
+    fun byTenonGroup(type: PortType): List<CardDefinition> =
+        allDefinitions.filter { it.primaryTenonGroup == type }
 
-    private val recipeMap: Map<String, RecipePreset> = recipes.associateBy { it.id }
+    fun isConnectionLegal(fromDefId: String, toDefId: String, toInputSlot: Int = 0): Boolean {
+        val from = definitionMap[fromDefId] ?: return false
+        val to = definitionMap[toDefId] ?: return false
+        val outType = from.outputType ?: return false
+        if (toInputSlot < 0 || toInputSlot >= to.inputPorts.size) return false
+        return outType.isCompatibleWith(to.inputPorts[toInputSlot])
+    }
 
-    fun recipeById(id: String): RecipePreset = recipeMap[id] ?: recipes.first()
-
-    // ---- Table helpers ----
+    // ---- Table & numeric helpers ----
 
     private fun resolveValueColumn(table: DataValue.Table): String =
         table.valueColumn.ifBlank { table.columns.lastOrNull().orEmpty() }
 
-    private fun isUsdTable(table: DataValue.Table): Boolean =
-        table.valueColumn.contains("$") ||
-            table.valueColumn.contains("美元") ||
-            table.columns.any { it.contains("$") || it.contains("美元") }
+    private fun resolveCategoryColumn(table: DataValue.Table): String = when {
+        "分类" in table.columns -> "分类"
+        table.labelColumn.isNotBlank() -> table.labelColumn
+        else -> table.columns.firstOrNull().orEmpty()
+    }
 
     private fun parseNumeric(raw: String?): Double {
         if (raw.isNullOrBlank()) return 0.0
@@ -653,114 +821,338 @@ object CardCatalog {
         }
     }
 
-    // ---- Pure-Kotlin procedural visual synthesis & filters (64x64 ARGB) ----
+    // ---- Ultra-fast 64x64 procedural image synthesis & transforms ----
 
-    private fun hash2(ix: Int, iy: Int, seed: Int): Double {
+    private fun hashInt(ix: Int, iy: Int, seed: Int): Int {
         var h = ix * 374761393 + iy * 668265263 + seed * 1442695041
         h = (h xor (h ushr 13)) * 1274126177
         h = h xor (h ushr 16)
-        return (h and 0x7FFFFFFF).toDouble() / 2147483647.0
+        return h and 0xFF
     }
 
-    private fun valueNoise2D(x: Double, y: Double, seed: Int): Double {
-        val ix = floor(x).toInt()
-        val iy = floor(y).toInt()
-        val fx = x - ix
-        val fy = y - iy
-        val ux = fx * fx * (3.0 - 2.0 * fx)
-        val uy = fy * fy * (3.0 - 2.0 * fy)
+    private fun generateFastNoise64(seedValue: Double, style: Int): DataValue.ImageVal {
+        val pixels = IntArray(PIXEL_COUNT)
+        val phase = round(seedValue * 17.0).toInt()
+        val seedInt = round(seedValue * 100.0).toInt()
 
-        val n00 = hash2(ix, iy, seed)
-        val n10 = hash2(ix + 1, iy, seed)
-        val n01 = hash2(ix, iy + 1, seed)
-        val n11 = hash2(ix + 1, iy + 1, seed)
-
-        val nx0 = n00 + (n10 - n00) * ux
-        val nx1 = n01 + (n11 - n01) * ux
-        return nx0 + (nx1 - nx0) * uy
-    }
-
-    private fun generateNoiseCanvas(width: Int, height: Int, seed: Int): DataValue.VisualVal {
-        val pixels = IntArray(width * height)
-        val ox = seed * 3.71
-        val oy = seed * 5.29
-        val invW = 1.0 / width.toDouble()
-        val invH = 1.0 / height.toDouble()
-
-        for (y in 0 until height) {
-            val v = (y + 0.5) * invH
-            val rowOff = y * width
-            for (x in 0 until width) {
-                val u = (x + 0.5) * invW
-
-                // 3-octave smooth value-noise fBm
-                val n1 = valueNoise2D(u * 3.8 + ox, v * 3.8 + oy, seed * 11 + 3)
-                val n2 = valueNoise2D(u * 7.6 + ox * 1.7, v * 7.6 + oy * 1.7, seed * 23 + 7)
-                val n3 = valueNoise2D(u * 15.2 + ox * 2.3, v * 15.2 + oy * 2.3, seed * 37 + 13)
-                val fbm = n1 * 0.56 + n2 * 0.29 + n3 * 0.15
-
-                // Subtle Voronoi cellular ridge blend (4x4 cells)
-                val vx = u * 4.2 + seed * 0.43
-                val vy = v * 4.2 + seed * 0.67
-                val cx = floor(vx).toInt()
-                val cy = floor(vy).toInt()
-                var d1 = 99.0
-                var d2 = 99.0
-                for (dy in -1..1) {
-                    for (dx in -1..1) {
-                        val nx = cx + dx
-                        val ny = cy + dy
-                        val px = nx + 0.14 + 0.72 * hash2(nx, ny, seed * 53 + 19)
-                        val py = ny + 0.14 + 0.72 * hash2(nx, ny, seed * 71 + 29)
-                        val dist = hypot(px - vx, py - vy)
-                        if (dist < d1) {
-                            d2 = d1
-                            d1 = dist
-                        } else if (dist < d2) {
-                            d2 = dist
-                        }
+        when (style) {
+            0 -> {
+                // 云纹: 2-octave precomputed integer lattice + smoothstep + trig flow warp
+                val coarse = IntArray(81) // 9x9 grid covering 8 cells
+                val fine = IntArray(289) // 17x17 grid covering 16 cells
+                val ox = (phase ushr 3) and 255
+                val oy = ((phase * 3) ushr 4) and 255
+                val seedC = (seedInt ushr 4) + 17
+                val seedF = (seedInt ushr 3) + 53
+                for (gy in 0 until 9) {
+                    val row = gy * 9
+                    for (gx in 0 until 9) {
+                        coarse[row + gx] = hashInt(gx + ox, gy + oy, seedC)
                     }
                 }
-                val cellBody = (1.0 - d1 * 0.92).coerceIn(0.0, 1.0)
-                val cellRidge = ((d2 - d1) * 1.6).coerceIn(0.0, 1.0)
-                val vor = cellBody * 0.55 + cellRidge * 0.45
+                for (gy in 0 until 17) {
+                    val row = gy * 17
+                    for (gx in 0 until 17) {
+                        fine[row + gx] = hashInt(gx + ox * 2, gy + oy * 2, seedF)
+                    }
+                }
 
-                val raw = fbm * 0.66 + vor * 0.34
-                val t = ((raw - 0.20) / 0.60).coerceIn(0.0, 1.0)
-                val smoothT = t * t * (3.0 - 2.0 * t) * 0.35 + t * 0.65
+                val pShift1 = (phase * 7) and TRIG_MASK
+                val pShift2 = (phase * 13) and TRIG_MASK
+                for (y in 0 until CANVAS_SIZE) {
+                    val rowOff = y * CANVAS_SIZE
+                    val cy = y ushr 3
+                    val fy = y and 7
+                    val sy = (fy * fy * (24 - 2 * fy)) ushr 7 // smoothstep in 0..8
+                    val fcy = y ushr 2
+                    val ffy = y and 3
+                    val fsy = (ffy * ffy * (12 - 2 * ffy)) ushr 4 // smoothstep in 0..4
+                    val waveY = sinLut[(y * 14 + pShift1) and TRIG_MASK]
 
-                // Refined cool indigo-silver tones
-                val r = (18.0 + smoothT * 218.0).toInt().coerceIn(0, 255)
-                val g = (24.0 + smoothT * 218.0).toInt().coerceIn(0, 255)
-                val b = (42.0 + smoothT * 208.0 + sin(smoothT * PI) * 18.0).toInt().coerceIn(0, 255)
-                pixels[rowOff + x] = packArgb(r, g, b)
+                    val cRow0 = cy * 9
+                    val cRow1 = cRow0 + 9
+                    val fRow0 = fcy * 17
+                    val fRow1 = fRow0 + 17
+
+                    for (x in 0 until CANVAS_SIZE) {
+                        val cx = x ushr 3
+                        val fx = x and 7
+                        val sx = (fx * fx * (24 - 2 * fx)) ushr 7
+                        val n00 = coarse[cRow0 + cx]
+                        val n10 = coarse[cRow0 + cx + 1]
+                        val n01 = coarse[cRow1 + cx]
+                        val n11 = coarse[cRow1 + cx + 1]
+                        val nx0 = n00 + (((n10 - n00) * sx) shr 3)
+                        val nx1 = n01 + (((n11 - n01) * sx) shr 3)
+                        val v1 = nx0 + (((nx1 - nx0) * sy) shr 3)
+
+                        val fcx = x ushr 2
+                        val ffx = x and 3
+                        val fsx = (ffx * ffx * (12 - 2 * ffx)) ushr 4
+                        val m00 = fine[fRow0 + fcx]
+                        val m10 = fine[fRow0 + fcx + 1]
+                        val m01 = fine[fRow1 + fcx]
+                        val m11 = fine[fRow1 + fcx + 1]
+                        val mx0 = m00 + (((m10 - m00) * fsx) shr 2)
+                        val mx1 = m01 + (((m11 - m01) * fsx) shr 2)
+                        val v2 = mx0 + (((mx1 - mx0) * fsy) shr 2)
+
+                        val flow = (waveY + cosLut[(x * 14 + pShift2 + (v1 shl 1)) and TRIG_MASK]) shr 3
+                        val lum = ((v1 * 150 + v2 * 106) shr 8) + flow
+                        pixels[rowOff + x] = noiseRampLut[lum.coerceIn(0, 255)]
+                    }
+                }
+                return DataValue.ImageVal(
+                    width = CANVAS_SIZE,
+                    height = CANVAS_SIZE,
+                    pixels = pixels,
+                    paletteName = "云纹",
+                    symmetryFolds = 1,
+                )
+            }
+            1 -> {
+                // 细胞: 12 smoothly orbiting Voronoi feature points using integer dist^2 + sqrtLut
+                val ptCount = 12
+                val px = IntArray(ptCount)
+                val py = IntArray(ptCount)
+                for (k in 0 until ptCount) {
+                    val baseAngle = (k * 85 + phase * (2 + (k and 3))) and TRIG_MASK
+                    val bx = ((k % 4) * 16 + 8)
+                    val by = ((k / 4) * 21 + 10)
+                    px[k] = (bx + ((cosLut[baseAngle] * 7) shr 8)).coerceIn(2, 61)
+                    py[k] = (by + ((sinLut[(baseAngle * 2 + k * 61) and TRIG_MASK] * 7) shr 8)).coerceIn(2, 61)
+                }
+                for (y in 0 until CANVAS_SIZE) {
+                    val rowOff = y * CANVAS_SIZE
+                    for (x in 0 until CANVAS_SIZE) {
+                        var d1 = 8192
+                        var d2 = 8192
+                        for (k in 0 until ptCount) {
+                            val dx = x - px[k]
+                            val dy = y - py[k]
+                            val dSq = dx * dx + dy * dy
+                            if (dSq < d1) {
+                                d2 = d1
+                                d1 = dSq
+                            } else if (dSq < d2) {
+                                d2 = dSq
+                            }
+                        }
+                        val s1 = sqrtLut[d1] // 8x distance
+                        val s2 = sqrtLut[d2]
+                        val cellBody = (255 - s1).coerceIn(0, 255)
+                        val ridge = ((s2 - s1) * 4).coerceIn(0, 255)
+                        val lum = ((cellBody * 140 + ridge * 116) shr 8).coerceIn(0, 255)
+                        pixels[rowOff + x] = noiseRampLut[lum]
+                    }
+                }
+                return DataValue.ImageVal(
+                    width = CANVAS_SIZE,
+                    height = CANVAS_SIZE,
+                    pixels = pixels,
+                    paletteName = "细胞",
+                    symmetryFolds = 1,
+                )
+            }
+            else -> {
+                // 年轮: concentric warped growth rings driven by precomputed radial LUTs
+                val pA = (phase * 9) and TRIG_MASK
+                val pB = (phase * 5) and TRIG_MASK
+                for (i in 0 until PIXEL_COUNT) {
+                    val r8 = radialDistLut[i]
+                    val ang = radialAngleLut[i]
+                    val wobble = (sinLut[(ang * 3 + pA) and TRIG_MASK] +
+                        (cosLut[(ang * 5 - pB) and TRIG_MASK] shr 1)) shr 3
+                    val ringArg = (r8 * 4 + wobble + pA) and TRIG_MASK
+                    val ring = (sinLut[ringArg] + 256) ushr 1 // 0..256
+                    val fineGrain = (cosLut[(r8 * 11 + ang * 2 + pB) and TRIG_MASK] + 256) ushr 3 // 0..64
+                    val lum = ((ring * 204) shr 8) + fineGrain - 16
+                    pixels[i] = ringRampLut[lum.coerceIn(0, 255)]
+                }
+                return DataValue.ImageVal(
+                    width = CANVAS_SIZE,
+                    height = CANVAS_SIZE,
+                    pixels = pixels,
+                    paletteName = "年轮",
+                    symmetryFolds = 1,
+                )
             }
         }
-        return DataValue.VisualVal(
-            width = width,
-            height = height,
-            pixels = pixels,
-            paletteName = "银灰",
-            symmetryFolds = 1,
+    }
+
+    private fun applyFastKaleido(src: DataValue.ImageVal, presetIdx: Int): DataValue.ImageVal {
+        val preset = kaleidoPresets[presetIdx]
+        val palLut = kaleidoPaletteLuts[presetIdx]
+        val w = src.width
+        val h = src.height
+        val srcPixels = src.pixels
+
+        if (w == CANVAS_SIZE && h == CANVAS_SIZE && srcPixels.size == PIXEL_COUNT) {
+            val idxLut: IntArray
+            val shimLut: IntArray
+            when (preset.folds) {
+                4 -> {
+                    idxLut = kaleidoSrcIdx4
+                    shimLut = kaleidoShimmer4
+                }
+                6 -> {
+                    idxLut = kaleidoSrcIdx6
+                    shimLut = kaleidoShimmer6
+                }
+                else -> {
+                    idxLut = kaleidoSrcIdx8
+                    shimLut = kaleidoShimmer8
+                }
+            }
+            val out = IntArray(PIXEL_COUNT)
+            for (i in 0 until PIXEL_COUNT) {
+                val px = srcPixels[idxLut[i]]
+                val r = (px ushr 16) and 0xFF
+                val g = (px ushr 8) and 0xFF
+                val b = px and 0xFF
+                val lum = (r * 77 + g * 150 + b * 29) ushr 8
+                val shaded = ((lum * shimLut[i]) ushr 8).coerceIn(0, 255)
+                out[i] = palLut[shaded]
+            }
+            return DataValue.ImageVal(
+                width = CANVAS_SIZE,
+                height = CANVAS_SIZE,
+                pixels = out,
+                paletteName = preset.paletteName,
+                symmetryFolds = preset.folds,
+                blendMode = src.blendMode,
+            )
+        }
+
+        // Safe fallback for arbitrary custom test dimensions
+        val count = w * h
+        val out = IntArray(count)
+        for (i in 0 until count) {
+            val px = if (i < srcPixels.size) srcPixels[i] else 0
+            val lum = (((px ushr 16) and 0xFF) * 77 + ((px ushr 8) and 0xFF) * 150 + (px and 0xFF) * 29) ushr 8
+            out[i] = palLut[lum.coerceIn(0, 255)]
+        }
+        return DataValue.ImageVal(
+            width = w,
+            height = h,
+            pixels = out,
+            paletteName = preset.paletteName,
+            symmetryFolds = preset.folds,
+            blendMode = src.blendMode,
         )
     }
 
-    private fun applyKaleidoscope(src: DataValue.VisualVal, folds: Int): DataValue.VisualVal {
-        val w = src.width
-        val h = src.height
-        val out = IntArray(w * h)
-        val cx = (w - 1) * 0.5
-        val cy = (h - 1) * 0.5
-        val invHalf = 2.0 / minOf(w, h).toDouble()
-        val foldsD = folds.toDouble()
-        val maxX = (w - 1).toDouble()
-        val maxY = (h - 1).toDouble()
+    private fun applyFastBlend(
+        base: DataValue.ImageVal,
+        over: DataValue.ImageVal,
+        mode: Int,
+    ): DataValue.ImageVal {
+        val w = base.width
+        val h = base.height
+        val count = w * h
+        val out = IntArray(count)
+        val pA = base.pixels
+        val pB = over.pixels
+        val sameSize = (over.width == w && over.height == h && pB.size == count)
 
-        for (y in 0 until h) {
+        val modeLabel = when (mode) {
+            0 -> "滤色"
+            1 -> "柔光"
+            else -> "波纹"
+        }
+
+        when (mode) {
+            0 -> {
+                // Screen blend: 255 - ((255 - a) * (255 - b) >> 8)
+                for (i in 0 until count) {
+                    val ca = pA[i]
+                    val cb = if (sameSize) pB[i] else pB[i % pB.size.coerceAtLeast(1)]
+                    val ra = (ca ushr 16) and 0xFF
+                    val ga = (ca ushr 8) and 0xFF
+                    val ba = ca and 0xFF
+                    val rb = (cb ushr 16) and 0xFF
+                    val gb = (cb ushr 8) and 0xFF
+                    val bb = cb and 0xFF
+                    val rr = 255 - (((255 - ra) * (255 - rb)) ushr 8)
+                    val gg = 255 - (((255 - ga) * (255 - gb)) ushr 8)
+                    val bbOut = 255 - (((255 - ba) * (255 - bb)) ushr 8)
+                    out[i] = packArgb(rr, gg, bbOut)
+                }
+            }
+            1 -> {
+                // Soft light (Pegtop integer approximation)
+                for (i in 0 until count) {
+                    val ca = pA[i]
+                    val cb = if (sameSize) pB[i] else pB[i % pB.size.coerceAtLeast(1)]
+                    val ra = (ca ushr 16) and 0xFF
+                    val ga = (ca ushr 8) and 0xFF
+                    val ba = ca and 0xFF
+                    val rb = (cb ushr 16) and 0xFF
+                    val gb = (cb ushr 8) and 0xFF
+                    val bb = cb and 0xFF
+                    val rr = softLightChannel(ra, rb)
+                    val gg = softLightChannel(ga, gb)
+                    val bbOut = softLightChannel(ba, bb)
+                    out[i] = packArgb(rr, gg, bbOut)
+                }
+            }
+            else -> {
+                // Ripple displacement blend: overlay luminance displaces base UVs + 30% tint
+                val maxX = (w - 1).coerceAtLeast(0)
+                val maxY = (h - 1).coerceAtLeast(0)
+                for (y in 0 until h) {
+                    val rowOff = y * w
+                    for (x in 0 until w) {
+                        val idx = rowOff + x
+                        val cb = if (sameSize) pB[idx] else pB[idx % pB.size.coerceAtLeast(1)]
+                        val rb = (cb ushr 16) and 0xFF
+                        val gb = (cb ushr 8) and 0xFF
+                        val bb = cb and 0xFF
+                        val dx = (rb - 128) shr 5 // -4..+3 px displacement
+                        val dy = (gb - 128) shr 5
+                        val sx = (x + dx).coerceIn(0, maxX)
+                        val sy = (y + dy).coerceIn(0, maxY)
+                        val ca = pA[sy * w + sx]
+                        val ra = (ca ushr 16) and 0xFF
+                        val ga = (ca ushr 8) and 0xFF
+                        val ba = ca and 0xFF
+                        val rr = (ra * 180 + rb * 76) ushr 8
+                        val gg = (ga * 180 + gb * 76) ushr 8
+                        val bbOut = (ba * 180 + bb * 76) ushr 8
+                        out[idx] = packArgb(rr, gg, bbOut)
+                    }
+                }
+            }
+        }
+
+        return DataValue.ImageVal(
+            width = w,
+            height = h,
+            pixels = out,
+            paletteName = base.paletteName.ifEmpty { over.paletteName },
+            symmetryFolds = maxOf(base.symmetryFolds, over.symmetryFolds),
+            blendMode = modeLabel,
+        )
+    }
+
+    private fun softLightChannel(a: Int, b: Int): Int {
+        val mul = (a * b) ushr 8
+        val scr = 255 - (((255 - a) * (255 - b)) ushr 8)
+        return ((255 - a) * mul + a * scr) ushr 8
+    }
+
+    private fun buildKaleidoLut(folds: Int, outIdx: IntArray, outShimmer: IntArray) {
+        val cx = (CANVAS_SIZE - 1) * 0.5
+        val cy = (CANVAS_SIZE - 1) * 0.5
+        val invHalf = 2.0 / CANVAS_SIZE.toDouble()
+        val foldsD = folds.toDouble()
+        val maxCoord = (CANVAS_SIZE - 1).toDouble()
+
+        for (y in 0 until CANVAS_SIZE) {
             val dy = (y - cy) * invHalf
             val ay = abs(dy)
-            val rowOff = y * w
-            for (x in 0 until w) {
+            val rowOff = y * CANVAS_SIZE
+            for (x in 0 until CANVAS_SIZE) {
                 val dx = (x - cx) * invHalf
                 val ax = abs(dx)
 
@@ -771,17 +1163,16 @@ object CardCatalog {
                         val hi = if (ax >= ay) ax else ay
                         val lo = if (ax >= ay) ay else ax
                         r = hypot(hi, lo)
-                        val theta = atan2(lo, hi) // [0, PI/4]
+                        val theta = atan2(lo, hi)
                         foldedAngle = if (theta > PI / 8.0) (PI / 4.0) - theta else theta
                     }
                     4 -> {
                         val hi = if (ax >= ay) ax else ay
                         val lo = if (ax >= ay) ay else ax
                         r = hypot(hi, lo)
-                        foldedAngle = atan2(lo, hi) // [0, PI/4]
+                        foldedAngle = atan2(lo, hi)
                     }
                     else -> {
-                        // 6-fold
                         r = hypot(ax, ay)
                         val sector = PI / 3.0
                         val halfSector = PI / 6.0
@@ -791,62 +1182,26 @@ object CardCatalog {
                     }
                 }
 
-                // Concentric radial modulation + mirror-wrapped UV sampling
                 val modR = r * (0.80 + 0.14 * sin(r * 6.283185307 + foldedAngle * foldsD))
                 val sampleAngle = foldedAngle * (foldsD * 0.28)
                 val u = mirrorWrap01(0.5 + 0.46 * modR * cos(sampleAngle))
                 val v = mirrorWrap01(0.5 + 0.46 * modR * sin(sampleAngle))
+                val sx = round(u * maxCoord).toInt().coerceIn(0, CANVAS_SIZE - 1)
+                val sy = round(v * maxCoord).toInt().coerceIn(0, CANVAS_SIZE - 1)
+                outIdx[rowOff + x] = sy * CANVAS_SIZE + sx
 
-                val sampled = sampleBilinear(src.pixels, w, h, u * maxX, v * maxY)
-                // Subtle symmetry-preserving petal shimmer
-                val shimmer = 0.93 + 0.09 * cos(foldedAngle * foldsD - r * PI)
-                val rr = (((sampled ushr 16) and 0xFF) * shimmer).toInt().coerceIn(0, 255)
-                val gg = (((sampled ushr 8) and 0xFF) * shimmer).toInt().coerceIn(0, 255)
-                val bb = ((sampled and 0xFF) * shimmer).toInt().coerceIn(0, 255)
-                out[rowOff + x] = packArgb(rr, gg, bb)
+                val shimmer = 0.92 + 0.10 * cos(foldedAngle * foldsD - r * PI)
+                outShimmer[rowOff + x] = round(shimmer * 256.0).toInt().coerceIn(200, 290)
             }
         }
-        return DataValue.VisualVal(
-            width = w,
-            height = h,
-            pixels = out,
-            paletteName = src.paletteName,
-            symmetryFolds = folds,
-        )
     }
 
-    private fun applyPalette(
-        src: DataValue.VisualVal,
-        paletteName: String,
-        stops: IntArray,
-    ): DataValue.VisualVal {
-        val count = src.pixels.size
-        val lum = DoubleArray(count)
-        var minLum = 1.0
-        var maxLum = 0.0
-
-        for (i in 0 until count) {
-            val px = src.pixels[i]
-            val r = (px ushr 16) and 0xFF
-            val g = (px ushr 8) and 0xFF
-            val b = px and 0xFF
-            val l = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
-            lum[i] = l
-            if (l < minLum) minLum = l
-            if (l > maxLum) maxLum = l
-        }
-
-        val span = maxLum - minLum
-        val out = IntArray(count)
+    private fun buildPaletteLut(stops: IntArray): IntArray {
+        val lut = IntArray(256)
         val segCount = stops.size - 1
-
-        for (i in 0 until count) {
-            val rawL = lum[i]
-            val normL = if (span > 0.05) ((rawL - minLum) / span).coerceIn(0.0, 1.0) else rawL
-            val blended = (normL * 0.72 + rawL * 0.28).coerceIn(0.0, 1.0)
-            // Gentle contrast S-curve
-            val t = (blended * blended * (3.0 - 2.0 * blended) * 0.45 + blended * 0.55).coerceIn(0.0, 1.0)
-
+        for (i in 0 until 256) {
+            val raw = i / 255.0
+            val t = (raw * raw * (3.0 - 2.0 * raw) * 0.45 + raw * 0.55).coerceIn(0.0, 1.0)
             val scaled = t * segCount
             val idx0 = floor(scaled).toInt().coerceIn(0, segCount - 1)
             val idx1 = idx0 + 1
@@ -861,7 +1216,6 @@ object CardCatalog {
             val g1 = (c1 ushr 8) and 0xFF
             val b1 = c1 and 0xFF
 
-            // Specular highlight lift on upper crest
             val spec = if (t > 0.85) {
                 val u = (t - 0.85) / 0.15
                 u * u * 22.0
@@ -872,85 +1226,14 @@ object CardCatalog {
             val rr = (r0 + (r1 - r0) * f + spec).toInt().coerceIn(0, 255)
             val gg = (g0 + (g1 - g0) * f + spec).toInt().coerceIn(0, 255)
             val bb = (b0 + (b1 - b0) * f + spec).toInt().coerceIn(0, 255)
-            out[i] = packArgb(rr, gg, bb)
+            lut[i] = packArgb(rr, gg, bb)
         }
-
-        return DataValue.VisualVal(
-            width = src.width,
-            height = src.height,
-            pixels = out,
-            paletteName = paletteName,
-            symmetryFolds = src.symmetryFolds,
-        )
-    }
-
-    private fun applyRippleWarp(src: DataValue.VisualVal, intensity: Double): DataValue.VisualVal {
-        val w = src.width
-        val h = src.height
-        val out = IntArray(w * h)
-        val cx = (w - 1) * 0.5
-        val cy = (h - 1) * 0.5
-        val invHalf = 2.0 / minOf(w, h).toDouble()
-        val maxX = (w - 1).toDouble()
-        val maxY = (h - 1).toDouble()
-        val amp = 0.045 * intensity
-        val swirl = 0.18 * intensity
-
-        for (y in 0 until h) {
-            val dy = (y - cy) * invHalf
-            val rowOff = y * w
-            for (x in 0 until w) {
-                val dx = (x - cx) * invHalf
-                val r = sqrt(dx * dx + dy * dy)
-                val theta = atan2(dy, dx)
-
-                val rippleR = r + amp * sin(r * 10.5 - intensity * 0.75) * exp(-r * 0.45)
-                val swirlTheta = theta + swirl * exp(-r * 1.1)
-
-                val u = mirrorWrap01(0.5 + 0.5 * rippleR * cos(swirlTheta))
-                val v = mirrorWrap01(0.5 + 0.5 * rippleR * sin(swirlTheta))
-                out[rowOff + x] = sampleBilinear(src.pixels, w, h, u * maxX, v * maxY)
-            }
-        }
-        return DataValue.VisualVal(
-            width = w,
-            height = h,
-            pixels = out,
-            paletteName = src.paletteName,
-            symmetryFolds = src.symmetryFolds,
-        )
+        return lut
     }
 
     private fun mirrorWrap01(v: Double): Double {
         val m = abs(v) % 2.0
         return if (m > 1.0) 2.0 - m else m
-    }
-
-    private fun sampleBilinear(pixels: IntArray, w: Int, h: Int, fx: Double, fy: Double): Int {
-        val cx = fx.coerceIn(0.0, (w - 1).toDouble())
-        val cy = fy.coerceIn(0.0, (h - 1).toDouble())
-        val x0 = floor(cx).toInt().coerceIn(0, w - 1)
-        val y0 = floor(cy).toInt().coerceIn(0, h - 1)
-        val x1 = (x0 + 1).coerceAtMost(w - 1)
-        val y1 = (y0 + 1).coerceAtMost(h - 1)
-        val tx = cx - x0
-        val ty = cy - y0
-
-        val c00 = pixels[y0 * w + x0]
-        val c10 = pixels[y0 * w + x1]
-        val c01 = pixels[y1 * w + x0]
-        val c11 = pixels[y1 * w + x1]
-
-        val r = bilerp((c00 ushr 16) and 0xFF, (c10 ushr 16) and 0xFF, (c01 ushr 16) and 0xFF, (c11 ushr 16) and 0xFF, tx, ty)
-        val g = bilerp((c00 ushr 8) and 0xFF, (c10 ushr 8) and 0xFF, (c01 ushr 8) and 0xFF, (c11 ushr 8) and 0xFF, tx, ty)
-        val b = bilerp(c00 and 0xFF, c10 and 0xFF, c01 and 0xFF, c11 and 0xFF, tx, ty)
-        return packArgb(r, g, b)
-    }
-
-    private fun bilerp(c00: Int, c10: Int, c01: Int, c11: Int, tx: Double, ty: Double): Int {
-        val top = c00 + (c10 - c00) * tx
-        val bot = c01 + (c11 - c01) * tx
-        return round(top + (bot - top) * ty).toInt().coerceIn(0, 255)
     }
 
     private fun packArgb(r: Int, g: Int, b: Int): Int =

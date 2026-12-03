@@ -6,69 +6,143 @@ import android.media.AudioTrack
 import com.oliverluo.sunmao.graph.PortType
 import java.util.concurrent.Executors
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.sin
 
 /**
- * Offline procedural PCM sound synthesizer for P4 SunMao.
- * Zero external asset files; strictly fail-open so audio failures never disrupt interaction.
+ * Procedural Wood & Marimba Engine for P4 SunMao.
+ * Pre-allocates all PCM wood-block & marimba bar waveforms once; zero runtime asset files
+ * and zero audio-buffer allocations during drag, snap, ticking, or Lu Ban Lock folding.
  *
- * Sounds:
- * - Wooden mortise-and-tenon click on magnetic snap
- * - Soft pentatonic chime pitched by PortType when data begins flowing
- * - Low dull magnetic repulsion thud on type mismatch / cycle rejection
- * - Rising/falling harmonic whoosh on chain fold / unfold
+ * Acoustic mapping:
+ * - Square Gold Tenon (TABLE)  -> Low warm rosewood knock (220Hz + 590Hz cavity)
+ * - Round Cyan Tenon (NUMBER)  -> Mid resonant cedar knock (330Hz + 860Hz cavity)
+ * - Diamond Amethyst (IMAGE)   -> Bright pearwood knock (440Hz + 1140Hz cavity)
+ * - Evaluation pulse / Chime   -> Pentatonic wooden marimba bars (C4..A5)
+ * - Wrong-type repulsion       -> Dull bass bounce thud
+ * - Lu Ban Lock collapse/open  -> Sequential mortise-and-tenon wooden knocks
  */
 class SunMaoAudio {
     private val sampleRate = 22050
     private val executor = Executors.newSingleThreadExecutor { r ->
-        Thread(r, "SunMaoAudio").apply { isDaemon = true }
+        Thread(r, "SunMaoMarimba").apply { isDaemon = true }
     }
 
-    private val mortiseClickPcm: ShortArray by lazy { synthesizeMortiseClick() }
-    private val repulsionThudPcm: ShortArray by lazy { synthesizeRepulsionThud() }
-    private val foldUpPcm: ShortArray by lazy { synthesizeFoldSweep(up = true) }
-    private val unfoldDownPcm: ShortArray by lazy { synthesizeFoldSweep(up = false) }
-    private val portChimeCache: Map<PortType, ShortArray> by lazy {
+    // Pentatonic marimba bar frequencies (C4..A5, 10 warm wooden bars)
+    private val pentatonicHz = doubleArrayOf(
+        261.63, 293.66, 329.63, 392.00, 440.00,
+        523.25, 587.33, 659.25, 783.99, 880.00,
+    )
+
+    // Pre-allocated PCM waveforms (synthesized once lazily)
+    private val tenonKnocks: Map<PortType, ShortArray> by lazy {
         mapOf(
-            PortType.TABLE to synthesizeChime(523.25),   // C5
-            PortType.NUMBER to synthesizeChime(659.25),  // E5
-            PortType.TEXT to synthesizeChime(783.99),    // G5
-            PortType.VISUAL to synthesizeChime(880.00),  // A5
-            PortType.ANY to synthesizeChime(587.33),     // D5
+            PortType.TABLE to synthesizeWoodKnock(baseHz = 220.0, overtoneHz = 590.0, decay = 48.0),
+            PortType.NUMBER to synthesizeWoodKnock(baseHz = 330.0, overtoneHz = 860.0, decay = 56.0),
+            PortType.IMAGE to synthesizeWoodKnock(baseHz = 440.0, overtoneHz = 1140.0, decay = 64.0),
         )
+    }
+    private val marimbaBars: Array<ShortArray> by lazy {
+        Array(pentatonicHz.size) { idx -> synthesizeMarimbaBar(pentatonicHz[idx]) }
+    }
+    private val repulsionThudPcm: ShortArray by lazy { synthesizeRepulsionThud() }
+    private val detachTapPcm: ShortArray by lazy {
+        synthesizeWoodKnock(baseHz = 280.0, overtoneHz = 720.0, decay = 82.0)
     }
 
     @Volatile
     private var released = false
 
+    @Volatile
+    private var lastPulseMs: Long = 0L
+
+    @Volatile
+    private var lastChimeMs: Long = 0L
+
     fun playMortiseSnap(portType: PortType) {
         if (released) return
         executor.execute {
-            playPcm(mortiseClickPcm, volume = 0.65f)
-            val chime = portChimeCache[portType] ?: return@execute
-            playPcm(chime, volume = 0.32f)
+            val knock = tenonKnocks[portType] ?: tenonKnocks.getValue(PortType.NUMBER)
+            playPcm(knock, volume = 0.72f)
+            val barIdx = when (portType) {
+                PortType.TABLE -> 2   // E4
+                PortType.NUMBER -> 5  // C5
+                PortType.IMAGE -> 7   // E5
+            }
+            playPcm(marimbaBars[barIdx], volume = 0.36f)
+        }
+    }
+
+    /** Plays a gentle pentatonic marimba tick as an evaluation pulse ripples through a DAG. */
+    fun playMarimbaPulse(stepIndex: Int, portType: PortType) {
+        if (released) return
+        val now = System.currentTimeMillis()
+        if (now - lastPulseMs < 110L) return
+        lastPulseMs = now
+        val offset = when (portType) {
+            PortType.TABLE -> 0
+            PortType.NUMBER -> 2
+            PortType.IMAGE -> 4
+        }
+        val idx = (stepIndex + offset).mod(marimbaBars.size)
+        executor.execute {
+            playPcm(marimbaBars[idx], volume = 0.24f)
+        }
+    }
+
+    /** Acoustic Wood Chime sink voice mapped smoothly from live numeric input to pentatonic bar. */
+    fun playWoodChimeSink(numericValue: Double) {
+        if (released) return
+        val now = System.currentTimeMillis()
+        if (now - lastChimeMs < 240L) return
+        lastChimeMs = now
+        val idx = abs(numericValue.toInt()).mod(marimbaBars.size)
+        executor.execute {
+            playPcm(marimbaBars[idx], volume = 0.42f)
+        }
+    }
+
+    /** Sequential wooden mortise-and-tenon clack during Lu Ban Lock folding or unfolding. */
+    fun playLuBanKnock(stepIndex: Int, unfolding: Boolean) {
+        if (released) return
+        val idx = if (unfolding) {
+            (marimbaBars.size - 1 - stepIndex.mod(marimbaBars.size)).coerceIn(0, marimbaBars.lastIndex)
+        } else {
+            stepIndex.mod(marimbaBars.size)
+        }
+        val woodType = when (stepIndex % 3) {
+            0 -> PortType.TABLE
+            1 -> PortType.NUMBER
+            else -> PortType.IMAGE
+        }
+        executor.execute {
+            val knock = tenonKnocks.getValue(woodType)
+            playPcm(knock, volume = 0.58f)
+            playPcm(marimbaBars[idx], volume = 0.28f)
         }
     }
 
     fun playRepulsionThud() {
         if (released) return
         executor.execute {
-            playPcm(repulsionThudPcm, volume = 0.60f)
+            playPcm(repulsionThudPcm, volume = 0.65f)
         }
     }
 
     fun playDetachTick() {
         if (released) return
         executor.execute {
-            playPcm(mortiseClickPcm, volume = 0.28f)
+            playPcm(detachTapPcm, volume = 0.34f)
         }
     }
 
-    fun playFoldWhoosh(unfold: Boolean) {
+    fun playBlueprintUnlocked() {
         if (released) return
         executor.execute {
-            playPcm(if (unfold) unfoldDownPcm else foldUpPcm, volume = 0.45f)
+            playPcm(marimbaBars[4], volume = 0.38f)
+            playPcm(marimbaBars[7], volume = 0.44f)
+            playPcm(marimbaBars[9], volume = 0.50f)
         }
     }
 
@@ -110,83 +184,67 @@ class SunMaoAudio {
             track.write(samples, 0, samples.size)
             track.play()
 
-            val durationMs = (samples.size * 1000L) / sampleRate + 25L
+            val durationMs = (samples.size * 1000L) / sampleRate + 15L
             Thread.sleep(durationMs)
         } catch (_: Throwable) {
-            // Fail-open on headless or audio-less environments
+            // Fail-open on audio-less or headless environments
         } finally {
             runCatching { track?.stop() }
             runCatching { track?.release() }
         }
     }
 
-    /** Short woody knock: 460Hz body + 1180Hz wood tap + crisp 6ms transient. */
-    private fun synthesizeMortiseClick(): ShortArray {
-        val count = (sampleRate * 0.065).toInt()
+    /** Authentic resonant hardwood mortise-and-tenon knock. */
+    private fun synthesizeWoodKnock(baseHz: Double, overtoneHz: Double, decay: Double): ShortArray {
+        val count = (sampleRate * 0.068).toInt()
         val out = ShortArray(count)
         var rng = 0x5A17C3
         for (i in 0 until count) {
             val t = i.toDouble() / sampleRate
-            val envBody = exp(-t * 58.0)
-            val envTap = exp(-t * 165.0)
+            val envBody = exp(-t * decay)
+            val envTap = exp(-t * (decay * 2.8))
             rng = rng * 1103515245 + 12345
-            val noise = (((rng ushr 16) and 0x7FFF) / 16383.5 - 1.0) * exp(-t * 320.0)
+            val mallet = (((rng ushr 16) and 0x7FFF) / 16383.5 - 1.0) * exp(-t * 360.0)
             val sample = (
-                sin(2.0 * PI * 460.0 * t) * envBody * 0.55 +
-                    sin(2.0 * PI * 1180.0 * t) * envTap * 0.35 +
-                    noise * 0.25
+                sin(2.0 * PI * baseHz * t) * envBody * 0.62 +
+                    sin(2.0 * PI * overtoneHz * t) * envTap * 0.30 +
+                    mallet * 0.22
                 ).coerceIn(-1.0, 1.0)
             out[i] = (sample * Short.MAX_VALUE).toInt().toShort()
         }
         return out
     }
 
-    /** Soft glass chime with fundamental + octave overtone and smooth attack. */
-    private fun synthesizeChime(freqHz: Double): ShortArray {
-        val count = (sampleRate * 0.14).toInt()
+    /** Warm tuned wooden marimba bar with characteristic 4x fourth-harmonic overtone. */
+    private fun synthesizeMarimbaBar(freqHz: Double): ShortArray {
+        val count = (sampleRate * 0.16).toInt()
         val out = ShortArray(count)
         for (i in 0 until count) {
             val t = i.toDouble() / sampleRate
-            val attack = (t / 0.008).coerceAtMost(1.0)
-            val env = attack * exp(-t * 22.0)
+            val attack = (t / 0.004).coerceAtMost(1.0)
+            val envFund = attack * exp(-t * 18.0)
+            val env4th = attack * exp(-t * 54.0)
             val s = (
-                sin(2.0 * PI * freqHz * t) * 0.68 +
-                    sin(2.0 * PI * freqHz * 2.0 * t) * 0.22 * exp(-t * 14.0)
-                ) * env
+                sin(2.0 * PI * freqHz * t) * 0.78 * envFund +
+                    sin(2.0 * PI * freqHz * 4.0 * t) * 0.18 * env4th
+                )
             out[i] = (s.coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort()
         }
         return out
     }
 
-    /** Low dull magnetic bounce thud (150Hz -> 72Hz downward glide). */
+    /** Low hollow magnetic repulsion thud (145Hz -> 70Hz). */
     private fun synthesizeRepulsionThud(): ShortArray {
         val count = (sampleRate * 0.125).toInt()
         val out = ShortArray(count)
         var phase = 0.0
         for (i in 0 until count) {
             val t = i.toDouble() / sampleRate
-            val freq = 150.0 - 78.0 * (t / 0.125)
+            val freq = 145.0 - 75.0 * (t / 0.125)
             phase += 2.0 * PI * freq / sampleRate
             val attack = (t / 0.005).coerceAtMost(1.0)
-            val env = attack * exp(-t * 26.0)
-            val s = (sin(phase) * 0.78 + sin(phase * 1.5) * 0.18) * env
-            out[i] = (s.coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort()
-        }
-        return out
-    }
-
-    /** Harmonic shimmer sweep for folding (rising) or unfolding (falling). */
-    private fun synthesizeFoldSweep(up: Boolean): ShortArray {
-        val count = (sampleRate * 0.20).toInt()
-        val out = ShortArray(count)
-        var phase = 0.0
-        for (i in 0 until count) {
-            val t = i.toDouble() / sampleRate
-            val u = (t / 0.20).coerceIn(0.0, 1.0)
-            val freq = if (up) 330.0 + 440.0 * u else 770.0 - 440.0 * u
-            phase += 2.0 * PI * freq / sampleRate
-            val env = sin(PI * u) * 0.75
-            val s = (sin(phase) * 0.65 + sin(phase * 1.5) * 0.25) * env
+            val env = attack * exp(-t * 25.0)
+            val s = (sin(phase) * 0.80 + sin(phase * 1.5) * 0.16) * env
             out[i] = (s.coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort()
         }
         return out
