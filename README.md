@@ -4,54 +4,55 @@
   <img src="docs/preview/icon.jpg" width="96" alt="SunMao 3D App Icon" />
 </p>
 
-> **v2.0.0 · PICO Space Program 2026（PICO Spatial 赛道）** · 原生 Kotlin + PICO Spatial SDK 6.3.4 + SpatialUI  
+> **v3.0.0 · PICO Space Program 2026（PICO Spatial 赛道）** · 原生 Kotlin + PICO Spatial SDK 6.3.4 + SpatialUI  
 > [中文](#中文) · [English](#english) · [3 分钟评审导览](#3-分钟评审体验指南)
 
-![榫卯 v2.0 英雄级 2.6× 3D 鲁班锁折叠与紫金弧光实时驱动壁画](docs/preview/cover.jpg)
+![榫卯 v3.0 雕刻胡桃木落地展台 + 黄铜铭牌 + 2.6× 立体鲁班锁与紫金弧光驱动壁画](docs/preview/cover.jpg)
 
 ---
 
 ## 中文
 
-告别杂乱的二维节点连线，把中国传统木作「榫卯咬合」带进真实房间——18 张带胡桃木雕花边框的空间卡片拥有三种可辨识 3D 凹凸榫头（**金色方榫** = 表格、**紫色菱榫** = 图像、**青蓝圆榫** = 数值）。靠边轻贴，匹配类型即伴随清脆木响物理入槽 6 mm，不兼容类型则触发磁力排斥与猩红警告晕；最后轻轻一敲，把运行中的八卡有向无环图折成桌案上的一枚 3D 咬合鲁班锁，继续跨越客厅驱动墙面翡翠万花筒壁画实时演变。
+告别杂乱的二维节点连线，把中国传统木作「榫卯咬合」带进真实房间——18 张带胡桃木雕花边框的空间卡片拥有三种可辨识 3D 凹凸榫头（**金色方榫** = 表格、**紫色菱榫** = 图像、**青蓝圆榫** = 数值）。靠边轻贴，匹配类型即伴随清脆木响与金粉火花物理入槽 6 mm，不兼容类型则触发磁力排斥与猩红警告晕；最后轻轻一敲，把运行中的八卡有向无环图折入落座在**雕刻胡桃木实木展台**上的 2.6× 立体鲁班锁，继续跨越客厅驱动墙面万花筒壁画实时演变。
 
-### v2.0.0 核心特性
-- **真有向无环图（Typed DAG）与 18 张活卡片**：
-  - **4 张活数据源**：现场可编辑 5 行记账表、精密旋钮、实时时钟、番茄钟。
-  - **10 张强类型变换卡**：支持 **2 输入汇聚**（对比 / 拼接 / 图像混合），以及万花筒、玉石色谱、噪点图、筛选、排序、公式与阈值卡。
-  - **4 种常驻客厅组件**：墙面实时万花筒壁画、桌面模拟表盘、锯齿热敏小票与木琴共鸣条。
-- **12 张渐进式学徒图谱 + 三列按榫形分类的木工工具箱抽屉**：通过半透明幽灵框引导从双卡循序解锁全部 18 卡，同时支持底栏一键 **全解锁** 进入自由工坊。
-- **招牌时刻 · 2.6× 立体咬合鲁班锁折叠**：将运转中的 8 卡 DAG 逐声敲击折入胡桃木 / 雪松木 / 紫檀木 6 根立体榫柱组成的鲁班锁（带双层接地接触影），一条 10 段紫金弧形能量流与 4 颗脉冲光珠持续跨越客厅驱动墙面壁画；随时可一键 **拆开鲁班锁** 在空中恢复全部 8 张实时卡片。
-- **物理类型防错与原子持久化**：所有拓扑连线、卡片位姿、可编辑表格行与常驻房间组件均支持原子化 JSON 持久化，重启秒恢复。
+### v3.0.0 核心特性
+- **雕刻胡桃木落地展台 + 拉丝黄铜铭牌**：落地贴合客厅地面的多层胡桃木展台配拉丝黄铜束边、台面黑曜石垫与 26 sp 高清铭牌（`鲁班锁 · 八卡运转中`），彻底消除悬空感。
+- **`luban_cycle` 15 秒英雄循环 + 3D 贝塞尔防穿卡线 + 玉石流沙噪点画布**：
+  - 展开态全部连线升级为绕避卡面的优雅 3D 二次贝塞尔拱弧，配 12 枚预分配咬合金粉火花；
+  - 噪点卡采用 C1 连续玉石云纹/年轮有机流沙画布，丝滑无马赛克感；
+  - 一键启动 `15.0 s` 无缝循环演示（8 卡运转 → 逐声敲击收拢入展台 → 紫金弧光驱动壁画 → 火花爆开还原 8 卡），连跑 50 轮堆内存完全平坦。
+- **两大实用客厅模板 + 1 层可复用鲁班块**：
+  - **个人预算仪**：5 行可编辑记账表 → 筛选 / 求和 → 桌面模拟表盘 + 锯齿热敏小票 + 木琴预警；
+  - **番茄专注氛围台**：番茄钟 + 实时时钟 → 墙面万花筒色彩随专注度渐变 + 木琴报时；
+  - **1 层可复用鲁班块**：将折叠鲁班锁一键「存为鲁班块」收入工具箱，自动推导外部强类型榫形、跨重启持久化、异形榫靠近触发物理排斥，严格禁止多层嵌套。
+- **真 Typed DAG 18 活卡片 + 12 张学徒图谱**：4 活数据源 + 10 变换卡（含 2 输入对比/并表/叠图）+ 4 常驻客厅组件，三列按榫形分类的木工工具箱抽屉。
 
-### 实机 / 模拟器截图（v2.0.0，16:9 实拍）
+### 实机 / 模拟器截图（v3.0.0，16:9 实拍）
 
 | | |
 | --- | --- |
-| ![八卡实时 DAG 展开态](docs/preview/shot-1.jpg)<br>八卡实时 Typed DAG · 胡桃木雕花边框与 3D 榫头 | ![夜间客厅鲁班锁折叠态](docs/preview/shot-2.jpg)<br>夜间透视 · 2.6× 立体鲁班锁紫金弧光驱动实时壁画 |
-| ![18 卡三列木工工具箱抽屉](docs/preview/shot-3.jpg)<br>三列按榫形分类的 18 卡木工工具箱抽屉 | ![学徒图谱幽灵框引导](docs/preview/shot-4.jpg)<br>12 张渐进式学徒图谱 · 幽灵框低门槛上手 |
-| ![可编辑 5 行记账表与物理类型排斥](docs/preview/shot-5.jpg)<br>可编辑 5 行记账表实时联动与物理榫形防错 | ![白天客厅鲁班锁英雄态](docs/preview/cover.jpg)<br>招牌时刻 · 八卡一敲折入鲁班锁，壁画持续运转 |
+| ![八卡实时 DAG 3D 贝塞尔弧线与玉石云纹噪点](docs/preview/shot-1.jpg)<br>八卡实时 Typed DAG · 3D 贝塞尔弧线与有机玉石云纹/年轮噪点 | ![夜间客厅胡桃木展台与鲁班锁](docs/preview/shot-2.jpg)<br>夜间透视 · 胡桃木展台、拉丝黄铜铭牌与紫金弧光驱动壁画 |
+| ![个人预算仪实用模板](docs/preview/shot-3.jpg)<br>实用模板 · 个人预算仪（活表 → 表盘 + 热敏小票 + 木琴） | ![番茄专注氛围台模板](docs/preview/shot-4.jpg)<br>实用模板 · 番茄专注氛围台（倒计时 + 实时壁画 + 木琴） |
+| ![18 卡工具箱与模板快捷入口](docs/preview/shot-5.jpg)<br>三列 18 卡木工工具箱 · 顶部一键直达模板与鲁班循环 | ![白天胡桃木落地展台与 2.6× 鲁班锁主视觉](docs/preview/cover.jpg)<br>招牌时刻 · 2.6× 立体鲁班锁落座胡桃木展台，持续驱动壁画 |
 
 ### 3 分钟评审体验指南
-1. **体验八卡实时 DAG 展开态与一键折叠鲁班锁**：
+1. **一键观看 15 秒完整鲁班循环（8 卡运转 → 逐声入榫 → 展台流光驱动壁画 → 爆开还原）**：
    ```bash
-   # 打开八卡实时有向无环图（时钟 + 旋钮 → 双路噪点 → 万花筒 → 双输入合图 + 木琴 + 墙面壁画）
-   adb shell am start -n com.oliverluo.sunmao/.platform.LaunchActivity --es roadshow luban --ez clear_save true
+   adb shell am start -n com.oliverluo.sunmao/.platform.LaunchActivity --ez clear_save true --es roadshow luban_cycle
    ```
-   点击底栏 **折叠鲁班锁 / 拆开鲁班锁**，观察八卡入榫并持续驱动墙面壁画。
-2. **直达 2.6× 英雄级鲁班锁折叠态**：
+2. **直达胡桃木展台 + 黄铜铭牌静态特写 / 展开态**：
    ```bash
-   adb shell am start -n com.oliverluo.sunmao/.platform.LaunchActivity --es roadshow luban_folded --ez clear_save true
+   adb shell am start -n com.oliverluo.sunmao/.platform.LaunchActivity --ez clear_save true --es roadshow luban_folded
+   adb shell am start -n com.oliverluo.sunmao/.platform.LaunchActivity --ez clear_save true --es roadshow luban
    ```
-3. **打开 18 卡木工工具箱抽屉或查看可编辑记账表 / 物理排斥**：
+3. **3 秒体验两大实用客厅模板与保存可复用鲁班块**：
    ```bash
-   adb shell am start -n com.oliverluo.sunmao/.platform.LaunchActivity --ei blueprint 5 --ez unlock_all true --es demo drawer --ez clear_save true
-   adb shell am start -n com.oliverluo.sunmao/.platform.LaunchActivity --ei blueprint 3 --es demo repel --ez clear_save true
+   adb shell am start -n com.oliverluo.sunmao/.platform.LaunchActivity --ez clear_save true --es roadshow template_budget
+   adb shell am start -n com.oliverluo.sunmao/.platform.LaunchActivity --ez clear_save true --es roadshow template_pomodoro
    ```
 
 ### 工程验证与构建
-- **自动化单测**：`17/17` JVM 测试套件全通过（完整 `18×18` 端口兼容矩阵、`10,000` 次随机 DAG 变异与成环压测、24 卡增量求值 `p95 = 0.113 ms`、`50/50` SHA-256 JSON 持久化校验）。
-- **稳定性压测**：30 秒实机/模拟器连续运行内存稳定（PSS `158 → 137 MB`），零每帧对象分配、零网络依赖。
+- **自动化单测**：`22/22` JVM 单测全绿（含 50 轮连续 `luban_cycle` 零泄漏平堆压测、`18×18` 端口兼容矩阵、`10,000` 次随机 DAG 压测、24 卡增量求值 `p95 = 0.099 ms`、`50/50` SHA-256 原子持久化与 1 层鲁班块防错校验）。
 - **本地构建（JDK 21，Android SDK 35）**：
   ```bash
   ./gradlew testDebugUnitTest :app:assembleRelease
@@ -63,13 +64,13 @@
 
 A native spatial typed-DAG micro-workflow and woodworking studio built with **PICO Spatial SDK 6.3.4** and **SpatialUI**.
 
-Snap carved walnut-framed translucent cards edge-to-edge in your real room via sculpted 3D interlocking mortise-and-tenon joints (**Gold Square** = Table, **Amethyst Diamond** = Image, **Cyan Round Dowel** = Number). Wire branching and 2-input merging dataflows without spaghetti wires, hear tactile wood-block and marimba resonance as live data flows, and collapse a running 8-card graph knock-by-knock into a tabletop 2.6× 3D interlocking **Lu Ban Lock** that keeps driving your living-room wall poster via an arched energy stream.
+Snap carved walnut-framed translucent cards edge-to-edge via sculpted 3D interlocking mortise-and-tenon joints (**Gold Square** = Table, **Amethyst Diamond** = Image, **Cyan Round Dowel** = Number). Wire branching and 2-input merging graphs with card-avoiding 3D Bézier conduits and gold joinery sparks, then collapse a running 8-card graph knock-by-knock onto a **carved walnut floor-to-tabletop plinth** with a brushed-brass nameplate while an arched energy stream continues driving your living-room wall poster in real time.
 
-### Highlights (v2.0.0)
-- **Typed DAG Engine & 18 Live Cards**: 4 live editable sources (5-row editable expense table, dial, real-time clock, Pomodoro timer), 10 typed transforms (including 2-input Compare, Join, and Image Blend), and 4 lasting room widgets (Wall Poster, Desk Gauge, Thermal Receipt Strip, Acoustic Wood Chime).
-- **12 Progressive Apprentice Blueprints & 3-Column Tool-Chest Drawer**: Step-by-step ghost outlines unlock all 18 cards sorted by tenon shape, with a 1-tap *Unlock All* sandbox mode.
-- **Signature Moment — Hero 2.6× 3D Lu Ban Lock Collapse**: Collapses an active 8-card DAG into a 6-bar rosewood/cedar/pearwood burr lock seated with a double contact shadow while a 10-segment arched amethyst-and-gold pulse stream keeps updating the live Wall Poster in real time.
-- **Verified Engineering**: `17/17` JVM test suites passing (`18×18` port matrix, `10,000` randomized DAG mutation/cycle stress tests, `0.113 ms` p95 incremental evaluation for 24 cards, `50/50` SHA-256 atomic JSON round-trip persistence).
+### Highlights (v3.0.0)
+- **Carved Walnut Display Plinth & Brushed-Brass Nameplate**: Grounded floor-to-tabletop plinth (`y = 0.00 m..1.06 m`, zero floor gap) with obsidian inlay pad, brass trim, and crisp 26 sp nameplate beneath the rotating 2.6× Lu Ban Lock.
+- **`luban_cycle` 15 s Hero Loop, 3D Bézier Wires & Organic Marble Noise**: Full 15.0 s continuous cycle (`8 cards running → knock-by-knock fold → arched beam to poster → spark burst unfold`), card-avoiding pooled 3D Bézier arcs, 12 pooled snap sparks, and silky C1 fractal jade/walnut noise thumbnails.
+- **2 Practical Room Templates & 1-Level Reusable Lu Ban Block**: Instant **Budget Station** (5-row editable table → Desk Gauge + Thermal Receipt + Wood Chime) and **Pomodoro Ambience** templates; save any collapsed Lu Ban Lock to the Tool-Chest Drawer as a single typed compound card surviving restarts with physical mismatch rejection (no nesting).
+- **Verified Engineering**: `22/22` JVM tests passing (`50` consecutive `luban_cycle` cycles with flat heap, `10,000` randomized DAG stress ops, `0.099 ms` p95 incremental eval for 24 cards, `50/50` SHA-256 persistence).
 
 ---
 
@@ -77,10 +78,10 @@ Snap carved walnut-framed translucent cards edge-to-edge in your real room via s
 
 | 作品 / App | 赛道 / Track | 技术栈 / Stack | 一句话介绍 / Summary |
 | --- | --- | --- | --- |
-| [《穿窗》ChuanChuang](https://github.com/Oliver-Luo/chuanchuang) | PICO Spatial | Kotlin · Spatial SDK 6.3.4 | 摆动、旋转、叠放与缩放玻璃窗，32 关谜题与 9 窗 240° 剧场卡农环 |
-| [《阈界 LIMEN》](https://github.com/Oliver-Luo/limen-vr) | 沉浸内容 / OpenXR | Unity 6 · URP · SinglePassMultiview | 温暖阁楼三扇立体传送门、3×2 跨门信物 6 大隐藏剧场与「那只手就是你」终章 |
-| [《时空果冻》TimeJelly](https://github.com/Oliver-Luo/timejelly) | Unity Spatial | Unity 6 · SpatialAdapter | 冻结 8 秒因果的房间青色果冻，4 章 24 关 72 重结局与过去自己跨时空击掌 |
-| **《榫卯》SunMao** *(本仓)* | PICO Spatial | Kotlin · Spatial SDK 6.3.4 | 传统木作凹凸榫卯拼装 18 卡真 Typed DAG，一键折成桌案 2.6× 立体鲁班锁驱动客厅壁画 |
+| [《穿窗》ChuanChuang](https://github.com/Oliver-Luo/chuanchuang) | PICO Spatial | Kotlin · Spatial SDK 6.3.4 | 1.3 m 三八度金属框 9 窗卡农光琴、3D 跨窗彗星光带、32 关谜题与风铃/古琴双音色 |
+| [《阈界 LIMEN》](https://github.com/Oliver-Luo/limen-vr) | 沉浸内容 / OpenXR | Unity 6 · URP · SinglePassMultiview | 螺旋石砌灯塔扫海光锥、无字 3×2 黄铜徽章墙、6 大跨门剧场与星夜升空巨手终章 |
+| [《时空果冻》TimeJelly](https://github.com/Oliver-Luo/timejelly) | Unity Spatial | Unity 6 · SpatialAdapter | 四章色板精雕道具、24 关 72 结局全息图鉴墙、24,000 次全确定性与 L24 跨时空击掌 |
+| **《榫卯》SunMao** *(本仓)* | PICO Spatial | Kotlin · Spatial SDK 6.3.4 | 18 卡真 Typed DAG、胡桃木落地展台 2.6× 鲁班锁 15s 循环、双实用模板与可复用鲁班块 |
 
 ## License
 Released under the [MIT License](LICENSE).
