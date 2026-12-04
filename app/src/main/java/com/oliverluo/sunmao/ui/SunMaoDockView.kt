@@ -66,7 +66,7 @@ fun SunMaoDockView(
                         brush = DockWoodRim,
                         shape = RoundedCornerShape(22.dp),
                     )
-                    .padding(horizontal = 14.dp, vertical = 5.dp),
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -79,7 +79,7 @@ fun SunMaoDockView(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ToggleableChip(
@@ -87,9 +87,10 @@ fun SunMaoDockView(
                             Text(
                                 text = "工具箱",
                                 style = PicoTheme.typography.labelLarge.copy(
-                                    fontSize = 15.sp,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
                                 ),
+                                maxLines = 1,
                             )
                         },
                         isToggleOn = state.drawerOpen,
@@ -107,9 +108,10 @@ fun SunMaoDockView(
                         Text(
                             text = "图谱 ${state.activeBlueprintIndex}/12",
                             style = PicoTheme.typography.labelLarge.copy(
-                                fontSize = 15.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                             ),
+                            maxLines = 1,
                         )
                     }
 
@@ -122,9 +124,10 @@ fun SunMaoDockView(
                         Text(
                             text = lockLabel,
                             style = PicoTheme.typography.labelLarge.copy(
-                                fontSize = 15.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                             ),
+                            maxLines = 1,
                         )
                     }
 
@@ -137,9 +140,10 @@ fun SunMaoDockView(
                             Text(
                                 text = "存为鲁班块",
                                 style = PicoTheme.typography.labelLarge.copy(
-                                    fontSize = 15.sp,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
                                 ),
+                                maxLines = 1,
                             )
                         }
                     } else {
@@ -148,9 +152,10 @@ fun SunMaoDockView(
                                 Text(
                                     text = if (state.isLuBanCycleRunning) "停循环" else "循环演示",
                                     style = PicoTheme.typography.labelLarge.copy(
-                                        fontSize = 15.sp,
+                                        fontSize = 14.sp,
                                         fontWeight = FontWeight.SemiBold,
                                     ),
+                                    maxLines = 1,
                                 )
                             },
                             isToggleOn = state.isLuBanCycleRunning,
@@ -166,9 +171,10 @@ fun SunMaoDockView(
                             Text(
                                 text = "全解锁",
                                 style = PicoTheme.typography.labelLarge.copy(
-                                    fontSize = 15.sp,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
                                 ),
+                                maxLines = 1,
                             )
                         },
                         isToggleOn = state.unlockAllMode,
@@ -186,9 +192,10 @@ fun SunMaoDockView(
                         Text(
                             text = "重置",
                             style = PicoTheme.typography.labelLarge.copy(
-                                fontSize = 15.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                             ),
+                            maxLines = 1,
                         )
                     }
                 }

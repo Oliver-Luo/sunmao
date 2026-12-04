@@ -46,7 +46,7 @@ private const val WIDGET_RECEIPT_ID = "widget_receipt_strip"
 private const val WIDGET_CHIME_ID = "widget_wood_chime"
 private const val PLINTH_NAMEPLATE_ID = "plinth_nameplate"
 
-private const val DOCK_W = 0.86f
+private const val DOCK_W = 0.74f
 private const val DOCK_H = 0.072f
 private const val DRAWER_W = 0.90f
 private const val DRAWER_H = 0.46f

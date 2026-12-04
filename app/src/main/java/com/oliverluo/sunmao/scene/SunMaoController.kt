@@ -1559,8 +1559,8 @@ class SunMaoController {
         plinthNameplateEntity?.enabled = show
         if (show) {
             plinthNameplateEntity?.components?.get<TransformComponent>()?.apply {
-                // Mounted flush on the carved walnut plinth's front capital apron (legible at 2m in 1440p)
-                position = Vector3(luBanShelfWorldPos.x, 0.968f, luBanShelfWorldPos.z + 0.194f)
+                // Mounted flush under the carved walnut plinth's upper brass lip (generous clearance from Dock)
+                position = Vector3(luBanShelfWorldPos.x, 1.003f, luBanShelfWorldPos.z + 0.194f)
                 eulerAngles = EulerAngles(-12f, 0f, 0f)
                 scaleVector = Vector3(1f, 1f, 1f)
             }
