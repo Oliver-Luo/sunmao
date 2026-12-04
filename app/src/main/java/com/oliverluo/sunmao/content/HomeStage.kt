@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.unit.IntSize
 import com.oliverluo.spatialkit.PanelRig
 import com.oliverluo.spatialkit.SpatialTickSystem
+import com.oliverluo.sunmao.graph.ApprenticeBlueprints
 import com.oliverluo.sunmao.scene.CARD_HEIGHT_M
 import com.oliverluo.sunmao.scene.CARD_WIDTH_M
 import com.oliverluo.sunmao.scene.MAX_CARD_SLOTS
@@ -17,6 +18,7 @@ import com.oliverluo.sunmao.scene.SunMao3DScene
 import com.oliverluo.sunmao.scene.SunMaoController
 import com.oliverluo.sunmao.ui.DeskGaugeWidgetView
 import com.oliverluo.sunmao.ui.GhostBlueprintView
+import com.oliverluo.sunmao.ui.PlinthNameplateView
 import com.oliverluo.sunmao.ui.ReceiptWidgetView
 import com.oliverluo.sunmao.ui.SunMaoCardView
 import com.oliverluo.sunmao.ui.SunMaoDockView
@@ -42,11 +44,12 @@ private const val WIDGET_POSTER_ID = "widget_wall_poster"
 private const val WIDGET_GAUGE_ID = "widget_desk_gauge"
 private const val WIDGET_RECEIPT_ID = "widget_receipt_strip"
 private const val WIDGET_CHIME_ID = "widget_wood_chime"
+private const val PLINTH_NAMEPLATE_ID = "plinth_nameplate"
 
-private const val DOCK_W = 0.80f
-private const val DOCK_H = 0.070f
-private const val DRAWER_W = 0.88f
-private const val DRAWER_H = 0.43f
+private const val DOCK_W = 0.86f
+private const val DOCK_H = 0.072f
+private const val DRAWER_W = 0.90f
+private const val DRAWER_H = 0.46f
 private const val POSTER_WIDGET_W = 0.34f
 private const val POSTER_WIDGET_H = 0.28f
 private const val GAUGE_WIDGET_W = 0.25f
@@ -55,6 +58,8 @@ private const val RECEIPT_WIDGET_W = 0.26f
 private const val RECEIPT_WIDGET_H = 0.25f
 private const val CHIME_WIDGET_W = 0.28f
 private const val CHIME_WIDGET_H = 0.20f
+private const val NAMEPLATE_W = 0.35f
+private const val NAMEPLATE_H = 0.098f
 
 @Composable
 fun HomeStage() {
@@ -76,8 +81,10 @@ fun HomeStage() {
     val gaugeSizePx = remember(density, converter) { metersToIntSize(GAUGE_WIDGET_W, GAUGE_WIDGET_H) }
     val receiptSizePx = remember(density, converter) { metersToIntSize(RECEIPT_WIDGET_W, RECEIPT_WIDGET_H) }
     val chimeSizePx = remember(density, converter) { metersToIntSize(CHIME_WIDGET_W, CHIME_WIDGET_H) }
+    val nameplateSizePx = remember(density, converter) { metersToIntSize(NAMEPLATE_W, NAMEPLATE_H) }
 
     val glassStyle = remember { PanelRig.defaultGlassStyle(cornerRadiusDp = 26) }
+    val plaqueStyle = remember { PanelRig.defaultGlassStyle(cornerRadiusDp = 14) }
 
     DisposableEffect(controller) {
         registerSystem<SpatialTickSystem>()
@@ -115,7 +122,9 @@ fun HomeStage() {
                     state = controller.dockState.value,
                     onToggleDrawer = controller::toggleToolChestDrawer,
                     onNextBlueprint = controller::nextBlueprint,
-                    onToggleLuBanLock = controller::toggleLuBanLock,
+                    onToggleLuBanLock = { controller.toggleLuBanLock() },
+                    onSaveCompoundBlock = { controller.saveCurrentLuBanAsCompoundBlock() },
+                    onToggleLuBanCycle = controller::toggleLuBanCycle,
                     onToggleUnlockAll = controller::toggleUnlockAllMode,
                     onReset = controller::resetWorkbench,
                 )
@@ -125,8 +134,10 @@ fun HomeStage() {
                 ToolChestDrawerView(
                     state = controller.drawerState.value,
                     onSpawnCard = controller::spawnFromDrawer,
+                    onSpawnCompoundCard = controller::spawnCompoundCardFromDrawer,
                     onSelectBlueprint = { idx -> controller.loadBlueprint(idx, persist = true) },
-                    onLaunchLuBanRoadshow = { controller.loadLuBanRoadshow(autoFold = false) },
+                    onLoadTemplate = controller::loadLivingRoomTemplate,
+                    onLaunchLuBanCycle = controller::startLuBanCycle,
                     onClose = { controller.setDrawerOpen(false) },
                 )
             }
@@ -152,6 +163,10 @@ fun HomeStage() {
 
             AttachmentPanel(id = WIDGET_CHIME_ID, style = glassStyle, size = chimeSizePx) {
                 WoodChimeWidgetView(state = controller.woodChimeState.value)
+            }
+
+            AttachmentPanel(id = PLINTH_NAMEPLATE_ID, style = plaqueStyle, size = nameplateSizePx) {
+                PlinthNameplateView(state = controller.plinthNameplateState.value)
             }
         },
         initial = { content, attachments ->
@@ -186,6 +201,22 @@ fun HomeStage() {
                         },
                         CustomAccessibilityAction("折叠或拆开鲁班锁") {
                             controller.toggleLuBanLock()
+                            true
+                        },
+                        CustomAccessibilityAction("保存为可复用鲁班块") {
+                            controller.saveCurrentLuBanAsCompoundBlock()
+                            true
+                        },
+                        CustomAccessibilityAction("启停鲁班循环演示") {
+                            controller.toggleLuBanCycle()
+                            true
+                        },
+                        CustomAccessibilityAction("加载个人预算仪") {
+                            controller.loadLivingRoomTemplate(ApprenticeBlueprints.TEMPLATE_BUDGET_ID)
+                            true
+                        },
+                        CustomAccessibilityAction("加载番茄专注氛围台") {
+                            controller.loadLivingRoomTemplate(ApprenticeBlueprints.TEMPLATE_POMODORO_ID)
                             true
                         },
                         CustomAccessibilityAction("切换自由解锁") {
@@ -250,6 +281,13 @@ fun HomeStage() {
                 root.addChild(this)
             }
 
+            val plinthNameplate = attachments.entity(PLINTH_NAMEPLATE_ID)?.apply {
+                setName("PlinthBrassNameplate")
+                components.set(AccessibilityComponent("鲁班锁黄铜铭牌", "鲁班锁展台运行铭牌"))
+                enabled = false
+                root.addChild(this)
+            }
+
             val slotPanels = (0 until MAX_CARD_SLOTS).mapNotNull { idx ->
                 attachments.entity(SunMao3DScene.slotId(idx))
             }
@@ -263,6 +301,7 @@ fun HomeStage() {
                 deskGauge = gaugeWidget,
                 receiptWidget = receiptWidget,
                 woodChime = chimeWidget,
+                plinthNameplate = plinthNameplate,
             )
         },
     )

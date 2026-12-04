@@ -103,24 +103,30 @@ object CardCatalog {
     private val radialDistLut: IntArray = IntArray(PIXEL_COUNT)
     private val radialAngleLut: IntArray = IntArray(PIXEL_COUNT)
 
-    // Neutral indigo-silver-pearl ramp for noise output
-    private val noiseRampLut: IntArray = IntArray(256) { i ->
-        val t = i / 255.0
-        val smoothT = t * t * (3.0 - 2.0 * t) * 0.35 + t * 0.65
-        val r = (18.0 + smoothT * 218.0).toInt().coerceIn(0, 255)
-        val g = (24.0 + smoothT * 218.0).toInt().coerceIn(0, 255)
-        val b = (44.0 + smoothT * 206.0 + sin(smoothT * PI) * 18.0).toInt().coerceIn(0, 255)
-        packArgb(r, g, b)
+    // Exact 0..256 C1-smoothstep interpolation LUTs for seamless bilinear marble / flowing-sand fBm
+    private val smoothstep16: IntArray = IntArray(16) { i ->
+        val t = (i + 0.5) / 16.0
+        round((t * t * (3.0 - 2.0 * t)) * 256.0).toInt().coerceIn(0, 256)
+    }
+    private val smoothstep8: IntArray = IntArray(8) { i ->
+        val t = (i + 0.5) / 8.0
+        round((t * t * (3.0 - 2.0 * t)) * 256.0).toInt().coerceIn(0, 256)
     }
 
-    // Warm woodgrain ramp for tree-ring noise style
-    private val ringRampLut: IntArray = IntArray(256) { i ->
-        val t = i / 255.0
-        val r = (36.0 + t * 202.0).toInt().coerceIn(0, 255)
-        val g = (28.0 + t * 176.0).toInt().coerceIn(0, 255)
-        val b = (42.0 + t * 154.0 + sin(t * PI) * 24.0).toInt().coerceIn(0, 255)
-        packArgb(r, g, b)
-    }
+    // Layered organic jade / slate / warm-gold marble ramp for flowing cloud-vein noise
+    private val noiseRampLut: IntArray = buildPaletteLut(
+        intArrayOf(0x0B1E24, 0x165359, 0x358B7E, 0xC89B54, 0xF5E7C6),
+    )
+
+    // Translucent deep-teal / opal / bronze-gold ramp for organic agate ripple noise
+    private val agateRampLut: IntArray = buildPaletteLut(
+        intArrayOf(0x0E1628, 0x1D4A61, 0x4CA3A8, 0xD49E57, 0xF7EBD3),
+    )
+
+    // Warm aged walnut / rosewood / flowing-sand gold ramp for concentric grain noise
+    private val ringRampLut: IntArray = buildPaletteLut(
+        intArrayOf(0x1D110C, 0x5B331D, 0xA4683A, 0xD8A45E, 0xF8EAD0),
+    )
 
     private data class KaleidoPreset(
         val label: String,
@@ -837,69 +843,76 @@ object CardCatalog {
 
         when (style) {
             0 -> {
-                // 云纹: 2-octave precomputed integer lattice + smoothstep + trig flow warp
-                val coarse = IntArray(81) // 9x9 grid covering 8 cells
-                val fine = IntArray(289) // 17x17 grid covering 16 cells
-                val ox = (phase ushr 3) and 255
-                val oy = ((phase * 3) ushr 4) and 255
-                val seedC = (seedInt ushr 4) + 17
-                val seedF = (seedInt ushr 3) + 53
+                // 云纹: Silky domain-warped organic jade-slate-gold marble & flowing sand fBm (0 mosaic seams)
+                val macro = IntArray(25) // 5x5 lattice over 16px macro cells
+                val medium = IntArray(81) // 9x9 lattice over 8px detail cells
+                val ox = (phase ushr 4) and 255
+                val oy = ((phase * 3) ushr 5) and 255
+                val seedM = (seedInt ushr 5) + 19
+                val seedD = (seedInt ushr 4) + 67
+                for (gy in 0 until 5) {
+                    val row = gy * 5
+                    for (gx in 0 until 5) {
+                        macro[row + gx] = hashInt(gx + ox, gy + oy, seedM)
+                    }
+                }
                 for (gy in 0 until 9) {
                     val row = gy * 9
                     for (gx in 0 until 9) {
-                        coarse[row + gx] = hashInt(gx + ox, gy + oy, seedC)
-                    }
-                }
-                for (gy in 0 until 17) {
-                    val row = gy * 17
-                    for (gx in 0 until 17) {
-                        fine[row + gx] = hashInt(gx + ox * 2, gy + oy * 2, seedF)
+                        medium[row + gx] = hashInt(gx + ox * 2, gy + oy * 2, seedD)
                     }
                 }
 
-                val pShift1 = (phase * 7) and TRIG_MASK
-                val pShift2 = (phase * 13) and TRIG_MASK
+                val pA = (phase * 7) and TRIG_MASK
+                val pB = (phase * 11) and TRIG_MASK
+                val pC = (phase * 5) and TRIG_MASK
                 for (y in 0 until CANVAS_SIZE) {
                     val rowOff = y * CANVAS_SIZE
-                    val cy = y ushr 3
-                    val fy = y and 7
-                    val sy = (fy * fy * (24 - 2 * fy)) ushr 7 // smoothstep in 0..8
-                    val fcy = y ushr 2
-                    val ffy = y and 3
-                    val fsy = (ffy * ffy * (12 - 2 * ffy)) ushr 4 // smoothstep in 0..4
-                    val waveY = sinLut[(y * 14 + pShift1) and TRIG_MASK]
+                    val my = y ushr 4
+                    val msy = smoothstep16[y and 15]
+                    val mRow0 = my * 5
+                    val mRow1 = mRow0 + 5
 
-                    val cRow0 = cy * 9
-                    val cRow1 = cRow0 + 9
-                    val fRow0 = fcy * 17
-                    val fRow1 = fRow0 + 17
+                    val dy = y ushr 3
+                    val dsy = smoothstep8[y and 7]
+                    val dRow0 = dy * 9
+                    val dRow1 = dRow0 + 9
+
+                    val swirlY1 = sinLut[(y * 11 + pA) and TRIG_MASK]
+                    val swirlY2 = cosLut[(y * 19 - pB) and TRIG_MASK]
 
                     for (x in 0 until CANVAS_SIZE) {
-                        val cx = x ushr 3
-                        val fx = x and 7
-                        val sx = (fx * fx * (24 - 2 * fx)) ushr 7
-                        val n00 = coarse[cRow0 + cx]
-                        val n10 = coarse[cRow0 + cx + 1]
-                        val n01 = coarse[cRow1 + cx]
-                        val n11 = coarse[cRow1 + cx + 1]
-                        val nx0 = n00 + (((n10 - n00) * sx) shr 3)
-                        val nx1 = n01 + (((n11 - n01) * sx) shr 3)
-                        val v1 = nx0 + (((nx1 - nx0) * sy) shr 3)
+                        val mx = x ushr 4
+                        val msx = smoothstep16[x and 15]
+                        val a00 = macro[mRow0 + mx]
+                        val a10 = macro[mRow0 + mx + 1]
+                        val a01 = macro[mRow1 + mx]
+                        val a11 = macro[mRow1 + mx + 1]
+                        val ax0 = a00 + (((a10 - a00) * msx) shr 8)
+                        val ax1 = a01 + (((a11 - a01) * msx) shr 8)
+                        val vMacro = ax0 + (((ax1 - ax0) * msy) shr 8)
 
-                        val fcx = x ushr 2
-                        val ffx = x and 3
-                        val fsx = (ffx * ffx * (12 - 2 * ffx)) ushr 4
-                        val m00 = fine[fRow0 + fcx]
-                        val m10 = fine[fRow0 + fcx + 1]
-                        val m01 = fine[fRow1 + fcx]
-                        val m11 = fine[fRow1 + fcx + 1]
-                        val mx0 = m00 + (((m10 - m00) * fsx) shr 2)
-                        val mx1 = m01 + (((m11 - m01) * fsx) shr 2)
-                        val v2 = mx0 + (((mx1 - mx0) * fsy) shr 2)
+                        val dx = x ushr 3
+                        val dsx = smoothstep8[x and 7]
+                        val b00 = medium[dRow0 + dx]
+                        val b10 = medium[dRow0 + dx + 1]
+                        val b01 = medium[dRow1 + dx]
+                        val b11 = medium[dRow1 + dx + 1]
+                        val bx0 = b00 + (((b10 - b00) * dsx) shr 8)
+                        val bx1 = b01 + (((b11 - b01) * dsx) shr 8)
+                        val vDetail = bx0 + (((bx1 - bx0) * dsy) shr 8)
 
-                        val flow = (waveY + cosLut[(x * 14 + pShift2 + (v1 shl 1)) and TRIG_MASK]) shr 3
-                        val lum = ((v1 * 150 + v2 * 106) shr 8) + flow
-                        pixels[rowOff + x] = noiseRampLut[lum.coerceIn(0, 255)]
+                        val fbm = (vMacro * 164 + vDetail * 92) shr 8 // smooth 0..255
+                        // Double domain-warped flowing marble / sand silk currents
+                        val warp1 = (swirlY1 + cosLut[(x * 13 + pB + (fbm shl 1)) and TRIG_MASK]) shr 1
+                        val veinArg = (x * 11 + y * 8 + warp1 + (fbm * 3) + pC) and TRIG_MASK
+                        val veinWave = (sinLut[veinArg] + 256) ushr 1 // 0..256
+                        val goldFilamentArg = (x * 17 - y * 13 + swirlY2 + (vMacro shl 2) + pA) and TRIG_MASK
+                        val filament = (cosLut[goldFilamentArg] + 256) ushr 2 // 0..128
+                        // Sculpted marble strata: smooth jade valleys + shimmering golden sand ridges
+                        val ridge = 255 - abs(veinWave - 128) * 2
+                        val lum = ((fbm * 112 + ridge * 108 + filament * 56) shr 8).coerceIn(0, 255)
+                        pixels[rowOff + x] = noiseRampLut[lum]
                     }
                 }
                 return DataValue.ImageVal(
@@ -911,17 +924,18 @@ object CardCatalog {
                 )
             }
             1 -> {
-                // 细胞: 12 smoothly orbiting Voronoi feature points using integer dist^2 + sqrtLut
-                val ptCount = 12
+                // 细胞: Smooth organic agate / translucent opal ripples using orbiting Voronoi harmonic interference
+                val ptCount = 10
                 val px = IntArray(ptCount)
                 val py = IntArray(ptCount)
                 for (k in 0 until ptCount) {
-                    val baseAngle = (k * 85 + phase * (2 + (k and 3))) and TRIG_MASK
-                    val bx = ((k % 4) * 16 + 8)
-                    val by = ((k / 4) * 21 + 10)
-                    px[k] = (bx + ((cosLut[baseAngle] * 7) shr 8)).coerceIn(2, 61)
-                    py[k] = (by + ((sinLut[(baseAngle * 2 + k * 61) and TRIG_MASK] * 7) shr 8)).coerceIn(2, 61)
+                    val baseAngle = (k * 103 + phase * (2 + (k and 3))) and TRIG_MASK
+                    val bx = ((k % 4) * 16 + 10)
+                    val by = ((k / 4) * 20 + 11)
+                    px[k] = (bx + ((cosLut[baseAngle] * 8) shr 8)).coerceIn(3, 60)
+                    py[k] = (by + ((sinLut[(baseAngle * 2 + k * 71) and TRIG_MASK] * 8) shr 8)).coerceIn(3, 60)
                 }
+                val pWave = (phase * 9) and TRIG_MASK
                 for (y in 0 until CANVAS_SIZE) {
                     val rowOff = y * CANVAS_SIZE
                     for (x in 0 until CANVAS_SIZE) {
@@ -938,12 +952,13 @@ object CardCatalog {
                                 d2 = dSq
                             }
                         }
-                        val s1 = sqrtLut[d1] // 8x distance
+                        val s1 = sqrtLut[d1] // 8x smooth distance
                         val s2 = sqrtLut[d2]
-                        val cellBody = (255 - s1).coerceIn(0, 255)
-                        val ridge = ((s2 - s1) * 4).coerceIn(0, 255)
-                        val lum = ((cellBody * 140 + ridge * 116) shr 8).coerceIn(0, 255)
-                        pixels[rowOff + x] = noiseRampLut[lum]
+                        val cellBody = (255 - (s1 * 200 shr 8)).coerceIn(0, 255)
+                        val softMembrane = ((s2 - s1) * 3).coerceIn(0, 255)
+                        val silkRipple = (sinLut[(s1 * 6 + pWave) and TRIG_MASK] + 256) ushr 3 // 0..64
+                        val lum = ((cellBody * 116 + softMembrane * 104) shr 8) + silkRipple - 12
+                        pixels[rowOff + x] = agateRampLut[lum.coerceIn(0, 255)]
                     }
                 }
                 return DataValue.ImageVal(
@@ -955,18 +970,19 @@ object CardCatalog {
                 )
             }
             else -> {
-                // 年轮: concentric warped growth rings driven by precomputed radial LUTs
+                // 年轮: Silky carved walnut & flowing-sand concentric contours driven by radial LUTs
                 val pA = (phase * 9) and TRIG_MASK
                 val pB = (phase * 5) and TRIG_MASK
                 for (i in 0 until PIXEL_COUNT) {
                     val r8 = radialDistLut[i]
                     val ang = radialAngleLut[i]
-                    val wobble = (sinLut[(ang * 3 + pA) and TRIG_MASK] +
-                        (cosLut[(ang * 5 - pB) and TRIG_MASK] shr 1)) shr 3
+                    val wobble = (sinLut[(ang * 3 + pA) and TRIG_MASK] * 3 +
+                        cosLut[(ang * 5 - pB) and TRIG_MASK] * 2) shr 4
                     val ringArg = (r8 * 4 + wobble + pA) and TRIG_MASK
                     val ring = (sinLut[ringArg] + 256) ushr 1 // 0..256
-                    val fineGrain = (cosLut[(r8 * 11 + ang * 2 + pB) and TRIG_MASK] + 256) ushr 3 // 0..64
-                    val lum = ((ring * 204) shr 8) + fineGrain - 16
+                    val harmonic = (cosLut[(r8 * 9 + ang * 2 + pB) and TRIG_MASK] + 256) ushr 2 // 0..128
+                    val sheen = (sinLut[(ang * 2 - pB) and TRIG_MASK] + 256) ushr 4 // 0..32
+                    val lum = ((ring * 176 + harmonic * 72) shr 8) + sheen - 12
                     pixels[i] = ringRampLut[lum.coerceIn(0, 255)]
                 }
                 return DataValue.ImageVal(

@@ -18,8 +18,11 @@ import com.oliverluo.sunmao.graph.DataValue
 import com.oliverluo.sunmao.graph.DataflowGraph
 import com.oliverluo.sunmao.graph.EditableTableRow
 import com.oliverluo.sunmao.graph.GhostTargetSpec
+import com.oliverluo.sunmao.graph.LuBanCyclePhase
+import com.oliverluo.sunmao.graph.LuBanCycleSchedule
 import com.oliverluo.sunmao.graph.PortType
 import com.oliverluo.sunmao.graph.SavedCardPose
+import com.oliverluo.sunmao.graph.SavedCompoundCardSpec
 import com.oliverluo.sunmao.graph.SavedWidgetPose
 import com.oliverluo.sunmao.graph.SunMaoStateCodec
 import com.oliverluo.sunmao.platform.LaunchCommand
@@ -49,6 +52,7 @@ data class CardSlotUiState(
     val output: DataValue,
     val isStale: Boolean,
     val isRepelled: Boolean,
+    val isCompound: Boolean = false,
     val revision: Long,
 )
 
@@ -67,6 +71,15 @@ data class ToolChestDrawerUiState(
     val unlockAllMode: Boolean = false,
     val activeBlueprintIndex: Int = 1,
     val completedBlueprints: Set<Int> = emptySet(),
+    val savedCompoundCards: List<SavedCompoundCardSpec> = emptyList(),
+)
+
+data class PlinthNameplateUiState(
+    val visible: Boolean = false,
+    val title: String = "鲁班锁 · 八卡运转中",
+    val subtitle: String = "实时驱动空间壁画",
+    val isActiveRunning: Boolean = true,
+    val pulseOn: Boolean = true,
 )
 
 data class WallPosterWidgetUiState(
@@ -108,6 +121,7 @@ data class DockUiState(
     val drawerOpen: Boolean = false,
     val unlockAllMode: Boolean = false,
     val isLuBanCollapsed: Boolean = false,
+    val isLuBanCycleRunning: Boolean = false,
     val activeCardCount: Int = 0,
     val activeEdgeCount: Int = 0,
     val statusZh: String = "拖动或轻点幽灵框完成首张图谱",
@@ -151,6 +165,7 @@ class SunMaoController {
     val deskGaugeState: MutableState<DeskGaugeWidgetUiState> = mutableStateOf(DeskGaugeWidgetUiState())
     val receiptWidgetState: MutableState<ReceiptWidgetUiState> = mutableStateOf(ReceiptWidgetUiState())
     val woodChimeState: MutableState<WoodChimeWidgetUiState> = mutableStateOf(WoodChimeWidgetUiState())
+    val plinthNameplateState: MutableState<PlinthNameplateUiState> = mutableStateOf(PlinthNameplateUiState())
 
     private var rootEntity: Entity? = null
     private var viewContent: SpatialViewContent? = null
@@ -161,6 +176,7 @@ class SunMaoController {
     private var deskGaugeEntity: Entity? = null
     private var receiptWidgetEntity: Entity? = null
     private var woodChimeEntity: Entity? = null
+    private var plinthNameplateEntity: Entity? = null
 
     private val slotToCardId = arrayOfNulls<String>(MAX_CARD_SLOTS)
     private val cardIdToSlot = LinkedHashMap<String, Int>()
@@ -180,20 +196,30 @@ class SunMaoController {
         WIDGET_CHIME to SavedWidgetPose(WIDGET_CHIME, x = -0.78f, y = 1.96f, z = -1.42f, pitchDeg = 0f, scale = 1.0f, visible = false),
     )
 
-    // Apprentice Blueprint & Tool-Chest progression
+    // Apprentice Blueprint, Tool-Chest progression & 1-level reusable Lu Ban compound blocks
     private var activeBlueprintIndex: Int = 1
     private val completedBlueprints = LinkedHashSet<Int>()
     private val unlockedCardIds = LinkedHashSet<String>(ApprenticeBlueprints.starterUnlockedCardIds)
+    private val savedCompoundCards = ArrayList<SavedCompoundCardSpec>()
+    private var compoundCounter: Int = 0
     private var unlockAllMode: Boolean = false
     private var drawerOpen: Boolean = false
     private var freeWorkbenchMode: Boolean = false
+    private var activeTemplateId: String? = null
+    private var pomodoroCompletionChimed: Boolean = false
 
-    // Lu Ban Lock smooth knock-by-knock animation state (seated center-left on shelf at y=1.38m, z=-1.30m)
+    // Lu Ban Lock smooth knock-by-knock animation & carved walnut plinth state
     private var luBanFoldProgress: Float = 0f
     private var luBanFoldTarget: Float = 0f
     private var luBanMemberIds: List<String> = emptyList()
     private var luBanKnocksPlayed: Int = 0
-    private var luBanShelfWorldPos: Vector3 = Vector3(-0.34f, 1.38f, -1.30f)
+    private var luBanShelfWorldPos: Vector3 = Vector3(LUBAN_PLINTH_WORLD_X, LUBAN_HERO_WORLD_Y, LUBAN_PLINTH_WORLD_Z)
+
+    // Continuous <=20s luban_cycle showcase loop state (zero per-frame allocations)
+    private var luBanCycleActive: Boolean = false
+    private var luBanCycleElapsedSec: Float = 0f
+    private var lastLuBanCyclePhase: LuBanCyclePhase? = null
+    private var nameplatePulseToggle: Boolean = true
 
     // Live clock/timer tick accumulator (runs at 2Hz for organic marimba + live wall poster)
     private var liveTickAccum: Float = 0f
@@ -225,6 +251,7 @@ class SunMaoController {
 
     private val frameListener: (Float) -> Unit = { dt ->
         rig.stepSprings(dt)
+        stepLuBanCycle(dt)
         stepLuBanLockAnimation(dt)
         stepLiveClockAndTimers(dt)
 
@@ -234,6 +261,8 @@ class SunMaoController {
         } else {
             null
         }
+        val lockVisible = luBanFoldProgress > 0.02f
+        val showPlinth = lockVisible || luBanCycleActive || graph.luBanLock?.isCollapsed == true
         scene3d.tick(
             dt = dt,
             edges = graph.edges,
@@ -243,7 +272,8 @@ class SunMaoController {
             slotExtraZ = currentExtraZ,
             slotExtraY = currentExtraY,
             rig = rig,
-            luBanVisible = luBanFoldProgress > 0.02f,
+            luBanVisible = lockVisible,
+            plinthVisible = showPlinth,
             luBanFoldProgress = luBanFoldProgress,
             luBanWorldPos = luBanShelfWorldPos,
             wallPosterWorldPos = wallPos,
@@ -278,6 +308,7 @@ class SunMaoController {
         deskGauge: Entity?,
         receiptWidget: Entity?,
         woodChime: Entity?,
+        plinthNameplate: Entity? = null,
     ) {
         rootEntity = root
         viewContent = content
@@ -287,6 +318,7 @@ class SunMaoController {
         deskGaugeEntity = deskGauge
         receiptWidgetEntity = receiptWidget
         woodChimeEntity = woodChime
+        plinthNameplateEntity = plinthNameplate
 
         slotEntities.clear()
         slotEntities.addAll(panels.take(MAX_CARD_SLOTS))
@@ -298,6 +330,7 @@ class SunMaoController {
         deskGaugeEntity?.enabled = false
         receiptWidgetEntity?.enabled = false
         woodChimeEntity?.enabled = false
+        plinthNameplateEntity?.enabled = false
 
         scene3d.attachToScene(root, slotEntities)
         SpatialTickHub.addFrameListener(frameListener)
@@ -334,6 +367,8 @@ class SunMaoController {
         if (cmd.clearSave) {
             stateStore.clear()
             completedBlueprints.clear()
+            savedCompoundCards.clear()
+            compoundCounter = 0
             unlockedCardIds.clear()
             unlockedCardIds.addAll(ApprenticeBlueprints.starterUnlockedCardIds)
             unlockAllMode = false
@@ -345,6 +380,11 @@ class SunMaoController {
         when {
             cmd.roadshow == "luban" -> loadLuBanRoadshow(autoFold = false)
             cmd.roadshow == "luban_folded" -> loadLuBanRoadshow(autoFold = true)
+            cmd.roadshow == "luban_cycle" -> startLuBanCycle()
+            cmd.roadshow == ApprenticeBlueprints.TEMPLATE_BUDGET_ID ->
+                loadLivingRoomTemplate(ApprenticeBlueprints.TEMPLATE_BUDGET_ID)
+            cmd.roadshow == ApprenticeBlueprints.TEMPLATE_POMODORO_ID ->
+                loadLivingRoomTemplate(ApprenticeBlueprints.TEMPLATE_POMODORO_ID)
             cmd.blueprintIndex != null -> loadBlueprint(cmd.blueprintIndex, persist = true)
             else -> {
                 val restored = if (!cmd.clearSave) stateStore.load() else null
@@ -360,16 +400,26 @@ class SunMaoController {
             "fold" -> if (luBanFoldTarget < 0.5f) toggleLuBanLock()
             "unfold" -> if (luBanFoldTarget >= 0.5f) toggleLuBanLock()
             "repel" -> triggerRepulsionDemo()
+            "save_compound" -> {
+                if (luBanFoldTarget < 0.5f) toggleLuBanLock()
+                saveCurrentLuBanAsCompoundBlock()
+            }
+            "cycle" -> startLuBanCycle()
         }
     }
 
     private fun restorePersistedWorkbench(state: com.oliverluo.sunmao.graph.PersistedWorkbenchState) {
+        stopLuBanCycle(silent = true)
+        activeTemplateId = null
         activeBlueprintIndex = state.activeBlueprintIndex.coerceIn(1, 12)
         completedBlueprints.clear()
         completedBlueprints.addAll(state.completedBlueprints)
         unlockedCardIds.clear()
         unlockedCardIds.addAll(ApprenticeBlueprints.starterUnlockedCardIds)
         unlockedCardIds.addAll(state.unlockedCardIds)
+        savedCompoundCards.clear()
+        savedCompoundCards.addAll(state.savedCompoundCards)
+        compoundCounter = savedCompoundCards.size
         unlockAllMode = state.unlockAllMode
 
         for ((id, pose) in state.widgetPoses) {
@@ -400,7 +450,7 @@ class SunMaoController {
             val lock = graph.luBanLock
             if (lock != null && lock.isCollapsed) {
                 luBanMemberIds = lock.memberNodeIds
-                luBanShelfWorldPos = Vector3(lock.shelfX, board.centerY + lock.shelfY, -1.30f)
+                luBanShelfWorldPos = Vector3(LUBAN_PLINTH_WORLD_X, LUBAN_HERO_WORLD_Y, LUBAN_PLINTH_WORLD_Z)
                 luBanFoldProgress = 1f
                 luBanFoldTarget = 1f
                 luBanKnocksPlayed = luBanMemberIds.size
@@ -421,6 +471,7 @@ class SunMaoController {
                 fields = mapOf(
                     "nodes" to graph.nodes.size,
                     "edges" to graph.edges.size,
+                    "compoundBlocks" to savedCompoundCards.size,
                     "blueprint" to activeBlueprintIndex,
                     "hash" to hash.take(16),
                 ),
@@ -432,6 +483,8 @@ class SunMaoController {
 
     /** Loads one of the 12 progressive Apprentice Blueprints with its semi-transparent ghost outline. */
     fun loadBlueprint(index: Int, persist: Boolean = true) {
+        stopLuBanCycle(silent = true)
+        activeTemplateId = null
         val bp = ApprenticeBlueprints.byIndex(index)
         activeBlueprintIndex = bp.index
         freeWorkbenchMode = false
@@ -532,6 +585,8 @@ class SunMaoController {
             cardIdToSlot[node.instanceId]?.let { s ->
                 rig.get(SunMao3DScene.slotId(s))?.kickRecoil(1f, 0f, meters = 0.004f)
             }
+            val sparkWorld = board.boardToWorld(ghost.boardX - CARD_WIDTH_M * 0.5f, ghost.boardY, layer = 0, extraZ = 0.015f)
+            scene3d.triggerSnapSparkBurst(Vector3(sparkWorld.x, sparkWorld.y, sparkWorld.z), def.primaryTenonGroup)
             audio.playMortiseSnap(def.primaryTenonGroup)
             checkAndCelebrateBlueprintCompletion(evalMs)
             refreshAllUi()
@@ -542,11 +597,13 @@ class SunMaoController {
     }
 
     /**
-     * Loads the rehearsed 90s Signature Moment: an 8-card live branching + merging DAG
+     * Loads the rehearsed Signature Moment: an 8-card live branching + merging DAG
      * (Clock + Dial -> dual Noise -> Kaleidoscope -> 2-in Image Blend + Wood Chime)
-     * feeding a lasting Wall Poster widget offset cleanly on the bedroom wall.
+     * feeding a lasting Wall Poster widget offset cleanly on the living-room wall.
      */
-    fun loadLuBanRoadshow(autoFold: Boolean = false) {
+    fun loadLuBanRoadshow(autoFold: Boolean = false, keepCycleActive: Boolean = false) {
+        if (!keepCycleActive) stopLuBanCycle(silent = true)
+        activeTemplateId = null
         freeWorkbenchMode = true
         unlockAllMode = true
         unlockedCardIds.addAll(CardCatalog.allDefinitions.map { it.id })
@@ -606,11 +663,201 @@ class SunMaoController {
     }
 
     /**
-     * Signature Moment: Collapses the running 8-card DAG knock-by-knock into a palm-sized 3D
-     * interlocking Lu Ban Lock block on the shelf while the Wall Poster keeps updating live,
-     * OR explodes the Lu Ban Lock back into the live running 8-card DAG in mid-air!
+     * Loads one of the 2 practical 1-tap living-room templates in <= 2 pinches (< 5s):
+     * - template_budget: Budget Station (Editable 5-row table -> Filter/Sum -> Gauge + Receipt + Chime)
+     * - template_pomodoro: Pomodoro Ambience (Pomodoro + Clock -> Mood-shifting Wall Poster + Chime)
      */
-    fun toggleLuBanLock() {
+    fun loadLivingRoomTemplate(templateId: String) {
+        val template = ApprenticeBlueprints.templateById(templateId) ?: return
+        stopLuBanCycle(silent = true)
+        activeTemplateId = template.id
+        pomodoroCompletionChimed = false
+        freeWorkbenchMode = true
+        unlockAllMode = true
+        unlockedCardIds.addAll(CardCatalog.allDefinitions.map { it.id })
+        resetLuBanVisualsImmediate()
+        clearSlotMappings()
+        savedCardPoses.clear()
+        repelledSlots.clear()
+        setDrawerOpen(false)
+        ghostEntity?.enabled = false
+        ghostState.value = GhostBlueprintUiState(visible = false)
+
+        graph.clear()
+
+        isInternalPoseUpdate = true
+        try {
+            for (spec in template.cards) {
+                val def = CardCatalog.byId(spec.definitionId) ?: continue
+                val node = graph.addCard(
+                    definition = def,
+                    instanceId = spec.instanceId,
+                    initialParam = spec.initialParam,
+                    secondaryParam = spec.secondaryParam,
+                )
+                savedCardPoses[node.instanceId] = PanelPose2D(spec.boardX, spec.boardY, 0, 0f)
+                if (!isWallWidgetOnlyNode(def.id)) {
+                    val slotIdx = allocateSlot(node.instanceId) ?: break
+                    hiddenSlotMask[slotIdx] = false
+                    currentScale[slotIdx] = 1f
+                }
+            }
+            rebuildRigRegistrations()
+            for (edge in template.edges) {
+                graph.connect(edge.fromId, edge.toId, edge.toInputSlot)
+            }
+            val evalMs = graph.evaluateIncremental()
+            val sparkWorld = board.boardToWorld(0f, 0.12f, layer = 0, extraZ = 0.02f)
+            scene3d.triggerSnapSparkBurst(Vector3(sparkWorld.x, sparkWorld.y, sparkWorld.z), PortType.TABLE)
+            audio.playBlueprintUnlocked()
+            refreshAllUi(statusZh = "${template.titleZh}已就绪 · ${template.subtitleZh} (${formatMs(evalMs)})")
+
+            SpatialProbe.emit(
+                app = "sunmao",
+                event = "TEMPLATE_LOADED",
+                fields = mapOf(
+                    "templateId" to template.id,
+                    "cards" to graph.nodes.size,
+                    "edges" to graph.edges.size,
+                    "evalMs" to round2(evalMs),
+                ),
+            )
+            persistWorkbenchState()
+        } finally {
+            isInternalPoseUpdate = false
+        }
+    }
+
+    /**
+     * Starts the continuous <= 20s (15.0s) hero loop:
+     * 8 live cards pulsing (4s) -> knock-by-knock collapse onto walnut plinth (2.2s)
+     * -> arched energy stream pulsing into live Wall Poster (6s)
+     * -> wood-knock burst unfold back into 8 running cards (2.2s) -> repeat smoothly.
+     */
+    fun startLuBanCycle() {
+        loadLuBanRoadshow(autoFold = false, keepCycleActive = true)
+        luBanCycleActive = true
+        luBanCycleElapsedSec = 0f
+        lastLuBanCyclePhase = LuBanCyclePhase.RUNNING_CARDS
+        refreshAllUi(statusZh = "鲁班循环演示已启动 · 15秒完整收榫与展卡循环")
+        SpatialProbe.emit(
+            app = "sunmao",
+            event = "LUBAN_CYCLE_STARTED",
+            fields = mapOf("durationSec" to LuBanCycleSchedule.TOTAL_DURATION_SEC),
+        )
+    }
+
+    fun stopLuBanCycle(silent: Boolean = false) {
+        if (!luBanCycleActive) return
+        luBanCycleActive = false
+        lastLuBanCyclePhase = null
+        if (!silent) {
+            refreshAllUi(statusZh = "已停止鲁班循环演示")
+        }
+    }
+
+    fun toggleLuBanCycle() {
+        if (luBanCycleActive) stopLuBanCycle() else startLuBanCycle()
+    }
+
+    /**
+     * Saves the currently collapsed Lu Ban Lock to the Tool-Chest Drawer as a single 1-level
+     * reusable typed compound card (strictly no nesting), surviving atomic JSON restart!
+     */
+    fun saveCurrentLuBanAsCompoundBlock(): Boolean {
+        val lock = graph.luBanLock
+        if (lock == null || !lock.isCollapsed) {
+            audio.playRepulsionThud()
+            refreshDockAndDrawerUi(statusOverride = "请先将卡片折叠为鲁班锁后再保存为鲁班块")
+            return false
+        }
+        val nextId = "compound_${++compoundCounter}"
+        val labelBase = if (activeTemplateId == ApprenticeBlueprints.TEMPLATE_BUDGET_ID) {
+            "预算鲁班块"
+        } else if (activeTemplateId == ApprenticeBlueprints.TEMPLATE_POMODORO_ID) {
+            "番茄鲁班块"
+        } else {
+            "鲁班块·${lock.memberNodeIds.size}卡"
+        }
+        val spec = graph.extractCompoundCardSpec(
+            compoundId = nextId,
+            titleOverride = labelBase,
+        )
+        if (spec == null) {
+            audio.playRepulsionThud()
+            refreshDockAndDrawerUi(statusOverride = "鲁班块仅支持单层原子卡组合，禁止嵌套")
+            return false
+        }
+        savedCompoundCards.add(spec)
+        if (savedCompoundCards.size > 8) {
+            savedCompoundCards.removeAt(0)
+        }
+        scene3d.triggerSnapSparkBurst(luBanShelfWorldPos, spec.primaryTenonGroup)
+        audio.playBlueprintUnlocked()
+        refreshAllUi(statusZh = "已存为「${spec.title}」(${spec.portSignatureZh()}) · 已收入工具箱")
+        SpatialProbe.emit(
+            app = "sunmao",
+            event = "COMPOUND_BLOCK_SAVED",
+            fields = mapOf(
+                "id" to spec.id,
+                "title" to spec.title,
+                "inputs" to spec.inputPorts.joinToString(",") { it.name },
+                "output" to (spec.outputType?.name ?: "NONE"),
+                "internalNodes" to spec.internalNodes.size,
+            ),
+        )
+        persistWorkbenchState()
+        return true
+    }
+
+    /** Spawns a saved 1-level reusable Lu Ban compound block from the Tool-Chest Drawer onto the workbench. */
+    fun spawnCompoundCardFromDrawer(compoundId: String) {
+        val spec = savedCompoundCards.firstOrNull { it.id == compoundId } ?: return
+        val def = DataflowGraph.buildCompoundCardDefinition(spec) ?: return
+        stopLuBanCycle(silent = true)
+
+        val slotIdx = firstFreeSlot()
+        if (slotIdx == null) {
+            audio.playRepulsionThud()
+            refreshDockAndDrawerUi(statusOverride = "工坊已达 12 卡上限 · 可先重置后再取出鲁班块")
+            return
+        }
+
+        snapshotCurrentRigPoses()
+        val node = graph.addCard(def)
+        bindSlot(slotIdx, node.instanceId)
+        hiddenSlotMask[slotIdx] = false
+        currentScale[slotIdx] = 1f
+
+        val col = slotIdx % 4
+        val row = slotIdx / 4
+        val spawnX = (-0.42f + col * 0.30f).coerceIn(-0.72f, 0.72f)
+        val spawnY = (0.14f - row * 0.28f).coerceIn(-0.24f, 0.28f)
+        savedCardPoses[node.instanceId] = PanelPose2D(spawnX, spawnY, 0, 0f)
+
+        isInternalPoseUpdate = true
+        try {
+            rebuildRigRegistrations()
+            graph.evaluateIncremental()
+            rig.get(SunMao3DScene.slotId(slotIdx))?.kickRecoil(0f, 1f, meters = 0.004f)
+            val sparkWorld = board.boardToWorld(spawnX, spawnY, layer = 0, extraZ = 0.02f)
+            scene3d.triggerSnapSparkBurst(Vector3(sparkWorld.x, sparkWorld.y, sparkWorld.z), def.primaryTenonGroup)
+            audio.playMortiseSnap(def.primaryTenonGroup)
+            setDrawerOpen(false)
+            refreshAllUi(statusZh = "已取出「${spec.title}」(${spec.portSignatureZh()}) · 异形榫自动弹开")
+            persistWorkbenchState()
+        } finally {
+            isInternalPoseUpdate = false
+        }
+    }
+
+    /**
+     * Signature Moment: Collapses the running DAG knock-by-knock into the 2.6x 3D
+     * interlocking Lu Ban Lock seated on the carved walnut plinth while the Wall Poster
+     * keeps updating live, OR explodes the Lu Ban Lock back into mid-air cards!
+     */
+    fun toggleLuBanLock(fromCycle: Boolean = false) {
+        if (!fromCycle) stopLuBanCycle(silent = true)
         if (luBanFoldTarget > 0.5f || graph.luBanLock?.isCollapsed == true) {
             val restoredIds = graph.expandLuBanLock()
             luBanFoldTarget = 0f
@@ -620,6 +867,7 @@ class SunMaoController {
                 hiddenSlotMask[s] = false
                 slotEntities.getOrNull(s)?.enabled = true
             }
+            scene3d.triggerSnapSparkBurst(luBanShelfWorldPos, PortType.TABLE)
             audio.playLuBanKnock(0, unfolding = true)
             refreshAllUi(statusZh = "鲁班锁已拆开 · ${restoredIds.size} 张卡片在空中恢复运转")
             SpatialProbe.emit(
@@ -630,14 +878,14 @@ class SunMaoController {
                     "edges" to graph.edges.size,
                 ),
             )
-            persistWorkbenchState()
+            if (!fromCycle) persistWorkbenchState()
             return
         }
 
-        // If workbench has fewer than 3 foldable cards, seamlessly load the 8-card Lu Ban DAG first!
+        // If workbench has fewer than 2 atomic foldable cards, seamlessly load the 8-card Lu Ban DAG first!
         var candidates = graph.findLuBanCandidateNodes()
-        if (candidates.size < 3) {
-            loadLuBanRoadshow(autoFold = false)
+        if (candidates.size < 2) {
+            loadLuBanRoadshow(autoFold = false, keepCycleActive = fromCycle)
             candidates = graph.findLuBanCandidateNodes()
         }
         if (candidates.size < 2) return
@@ -646,13 +894,17 @@ class SunMaoController {
         val ok = graph.collapseToLuBanLock(
             memberNodeIds = candidates,
             name = "八卡鲁班锁",
-            shelfX = -0.34f,
-            shelfY = -0.12f,
+            shelfX = LUBAN_PLINTH_WORLD_X,
+            shelfY = LUBAN_HERO_WORLD_Y - board.centerY,
         )
-        if (!ok) return
+        if (!ok) {
+            audio.playRepulsionThud()
+            refreshDockAndDrawerUi(statusOverride = "复合鲁班块不可再次嵌套折叠")
+            return
+        }
 
         luBanMemberIds = candidates
-        luBanShelfWorldPos = Vector3(-0.34f, board.centerY - 0.12f, -1.30f)
+        luBanShelfWorldPos = Vector3(LUBAN_PLINTH_WORLD_X, LUBAN_HERO_WORLD_Y, LUBAN_PLINTH_WORLD_Z)
         luBanFoldTarget = 1f
         luBanKnocksPlayed = 0
         setDrawerOpen(false)
@@ -660,7 +912,7 @@ class SunMaoController {
         ghostState.value = GhostBlueprintUiState(visible = false)
 
         audio.playLuBanKnock(0, unfolding = false)
-        refreshAllUi(statusZh = "鲁班锁折叠 ${candidates.size} 卡入榫 · 墙面壁画仍持续实时更新")
+        refreshAllUi(statusZh = "鲁班锁折叠 ${candidates.size} 卡入榫 · 可点「存为鲁班块」收入工具箱")
         SpatialProbe.emit(
             app = "sunmao",
             event = "LUBAN_COLLAPSED",
@@ -669,7 +921,7 @@ class SunMaoController {
                 "wallPosterLive" to (widgetPoses[WIDGET_POSTER]?.visible == true),
             ),
         )
-        persistWorkbenchState()
+        if (!fromCycle) persistWorkbenchState()
     }
 
     fun toggleToolChestDrawer() {
@@ -757,10 +1009,11 @@ class SunMaoController {
     }
 
     fun resetWorkbench() {
-        if (freeWorkbenchMode) {
-            loadLuBanRoadshow(autoFold = false)
-        } else {
-            loadBlueprint(activeBlueprintIndex, persist = true)
+        val tmpl = activeTemplateId
+        when {
+            tmpl != null -> loadLivingRoomTemplate(tmpl)
+            freeWorkbenchMode -> loadLuBanRoadshow(autoFold = false)
+            else -> loadBlueprint(activeBlueprintIndex, persist = true)
         }
     }
 
@@ -880,6 +1133,46 @@ class SunMaoController {
 
     // ---- Internal Frame Loop & Graph Reconciliation ----
 
+    private fun stepLuBanCycle(dt: Float) {
+        if (!luBanCycleActive) return
+        luBanCycleElapsedSec = (luBanCycleElapsedSec + dt) % LuBanCycleSchedule.TOTAL_DURATION_SEC
+        val phase = LuBanCycleSchedule.phaseAt(luBanCycleElapsedSec)
+        if (phase == lastLuBanCyclePhase) return
+        lastLuBanCyclePhase = phase
+
+        when (phase) {
+            LuBanCyclePhase.RUNNING_CARDS -> {
+                if (luBanFoldTarget > 0.5f || graph.luBanLock?.isCollapsed == true) {
+                    toggleLuBanLock(fromCycle = true)
+                }
+                refreshPlinthNameplate()
+                refreshDockAndDrawerUi(statusOverride = "鲁班循环 · 八卡空中脉冲运行中")
+            }
+            LuBanCyclePhase.COLLAPSING -> {
+                if (luBanFoldTarget < 0.5f && graph.luBanLock == null) {
+                    toggleLuBanLock(fromCycle = true)
+                }
+                refreshPlinthNameplate()
+                refreshDockAndDrawerUi(statusOverride = "鲁班循环 · 逐榫收拢至胡桃木展台")
+            }
+            LuBanCyclePhase.LOCK_BEAMING -> {
+                scene3d.triggerSnapSparkBurst(luBanShelfWorldPos, PortType.IMAGE)
+                refreshPlinthNameplate()
+                refreshDockAndDrawerUi(statusOverride = "鲁班循环 · 鲁班锁持续流光驱动空间壁画")
+            }
+            LuBanCyclePhase.UNFOLDING -> {
+                if (luBanFoldTarget > 0.5f || graph.luBanLock?.isCollapsed == true) {
+                    toggleLuBanLock(fromCycle = true)
+                }
+                refreshPlinthNameplate()
+                refreshDockAndDrawerUi(statusOverride = "鲁班循环 · 拆榫展开恢复八卡工坊")
+            }
+            LuBanCyclePhase.SETTLE -> {
+                refreshPlinthNameplate()
+            }
+        }
+    }
+
     private fun stepLiveClockAndTimers(dt: Float) {
         liveTickAccum += dt
         if (liveTickAccum < 0.50f) return
@@ -889,6 +1182,29 @@ class SunMaoController {
         val pulsed = graph.advanceLiveTime(stepSec)
         if (pulsed.isEmpty()) return
 
+        // Pomodoro Ambience template: shift Wall Poster mood smoothly with focus progress & chime on completion
+        if (activeTemplateId == ApprenticeBlueprints.TEMPLATE_POMODORO_ID) {
+            val timerNode = graph.nodes["pm_timer"]
+            val kalNode = graph.nodes["pm_kal"]
+            if (timerNode != null && kalNode != null) {
+                val dur = timerNode.paramValue.coerceAtLeast(1.0)
+                val progress = (timerNode.clockSeconds / dur).coerceIn(0.0, 1.0)
+                val targetMood = when {
+                    progress < 0.45 -> 0.0 // 翡翠8瓣 (Focus start)
+                    progress < 0.80 -> 1.0 // 暮霞6瓣 (Deep flow)
+                    else -> 2.0            // 青墨8瓣 (Cooldown / finish)
+                }
+                if (abs(kalNode.paramValue - targetMood) > 0.1) {
+                    graph.setParam("pm_kal", targetMood)
+                }
+                if (progress >= 0.999 && !pomodoroCompletionChimed) {
+                    pomodoroCompletionChimed = true
+                    audio.playBlueprintUnlocked()
+                }
+            }
+        }
+
+        nameplatePulseToggle = !nameplatePulseToggle
         scene3d.pulseLuBanHeart()
 
         // Organic marimba tick cascading through evaluated cards
@@ -897,13 +1213,14 @@ class SunMaoController {
             audio.playMarimbaPulse(pulsed.size, leadNode.definition.primaryTenonGroup)
         }
 
-        // Refresh only pulsed slots + lasting room widgets (Wall Poster updates live even when folded!)
+        // Refresh only pulsed slots + lasting room widgets + plinth nameplate
         for (cid in pulsed) {
             cardIdToSlot[cid]?.let { slotIdx ->
                 if (!hiddenSlotMask[slotIdx]) refreshSlotUi(slotIdx)
             }
         }
         refreshRoomWidgets()
+        refreshPlinthNameplate()
     }
 
     private fun stepLuBanLockAnimation(dt: Float) {
@@ -912,14 +1229,17 @@ class SunMaoController {
             if (luBanFoldTarget >= 0.99f && luBanFoldProgress != 1f) {
                 luBanFoldProgress = 1f
                 applyLuBanFoldVisuals(1f)
+                scene3d.triggerSnapSparkBurst(luBanShelfWorldPos, PortType.TABLE)
+                refreshPlinthNameplate()
             } else if (luBanFoldTarget <= 0.01f && luBanFoldProgress != 0f) {
                 luBanFoldProgress = 0f
                 applyLuBanFoldVisuals(0f)
+                refreshPlinthNameplate()
             }
             return
         }
-        // Knock-by-knock cadence over ~1.1s for 8 cards
-        val speed = if (diff > 0f) 0.95f else 1.35f
+        // Knock-by-knock cadence over ~1.8s collapse / ~1.5s unfold (synced to wood-knock samples)
+        val speed = if (diff > 0f) 0.56f else 0.72f
         luBanFoldProgress = (luBanFoldProgress + (if (diff > 0f) speed else -speed) * dt).coerceIn(0f, 1f)
 
         val total = luBanMemberIds.size.coerceAtLeast(1)
@@ -927,6 +1247,9 @@ class SunMaoController {
         if (diff > 0f && stepReached > luBanKnocksPlayed) {
             luBanKnocksPlayed = stepReached
             audio.playLuBanKnock(stepReached, unfolding = false)
+            if (stepReached == total) {
+                scene3d.triggerSnapSparkBurst(luBanShelfWorldPos, PortType.TABLE)
+            }
         } else if (diff < 0f && stepReached < luBanKnocksPlayed) {
             luBanKnocksPlayed = stepReached
             audio.playLuBanKnock(stepReached, unfolding = true)
@@ -1056,6 +1379,10 @@ class SunMaoController {
                             isInternalPoseUpdate = false
                         }
                         audio.playMortiseSnap(conn.edge.portType)
+                        val seamBoardX = (leftRect.pose.x + leftRect.width * 0.5f + rightRect.pose.x - rightRect.width * 0.5f) * 0.5f
+                        val seamBoardY = (leftRect.pose.y + rightRect.pose.y) * 0.5f
+                        val seamWorld = board.boardToWorld(seamBoardX, seamBoardY, layer = rightRect.pose.layer, extraZ = 0.018f)
+                        scene3d.triggerSnapSparkBurst(Vector3(seamWorld.x, seamWorld.y, seamWorld.z), conn.edge.portType)
                         val fromTitle = graph.nodes[leftCardId]?.definition?.title ?: leftCardId
                         val toTitle = rightNode.definition.title
                         lastStatus = "${conn.edge.portType.shapeZh}咬合：$fromTitle → $toTitle (${formatMs(evalMs)})"
@@ -1222,7 +1549,43 @@ class SunMaoController {
         revisionCounter++
         for (i in 0 until MAX_CARD_SLOTS) refreshSlotUi(i)
         refreshRoomWidgets()
+        refreshPlinthNameplate()
         refreshDockAndDrawerUi(statusOverride = statusZh)
+    }
+
+    private fun refreshPlinthNameplate() {
+        val lock = graph.luBanLock
+        val show = luBanFoldProgress > 0.02f || luBanCycleActive || lock?.isCollapsed == true
+        plinthNameplateEntity?.enabled = show
+        if (show) {
+            plinthNameplateEntity?.components?.get<TransformComponent>()?.apply {
+                // Mounted flush on the carved walnut plinth's front capital apron (legible at 2m in 1440p)
+                position = Vector3(luBanShelfWorldPos.x, 0.968f, luBanShelfWorldPos.z + 0.194f)
+                eulerAngles = EulerAngles(-12f, 0f, 0f)
+                scaleVector = Vector3(1f, 1f, 1f)
+            }
+            val memberCount = lock?.memberNodeIds?.size ?: luBanMemberIds.size.takeIf { it > 0 } ?: 8
+            val countZh = if (memberCount == 8) "八" else memberCount.toString()
+            val (title, sub, active) = when {
+                lock?.isCollapsed == true && luBanFoldProgress > 0.7f ->
+                    Triple("鲁班锁 · ${countZh}卡运转中", "实时流光驱动空间壁画", true)
+                luBanFoldTarget > 0.5f ->
+                    Triple("鲁班锁 · 逐榫收拢中", "${countZh}卡木榫归位展台", true)
+                luBanCycleActive ->
+                    Triple("鲁班锁 · ${countZh}卡运转中", "空中八卡与展台循环联动", true)
+                else ->
+                    Triple("鲁班锁 · 展台就绪", "轻点收拢入榫", false)
+            }
+            plinthNameplateState.value = PlinthNameplateUiState(
+                visible = true,
+                title = title,
+                subtitle = sub,
+                isActiveRunning = active,
+                pulseOn = nameplatePulseToggle,
+            )
+        } else {
+            plinthNameplateState.value = plinthNameplateState.value.copy(visible = false)
+        }
     }
 
     private fun refreshSlotUi(slotIndex: Int) {
@@ -1260,6 +1623,7 @@ class SunMaoController {
             output = out,
             isStale = isStale,
             isRepelled = repelledSlots.containsKey(slotIndex),
+            isCompound = node.definition.isCompound,
             revision = revisionCounter,
         )
     }
@@ -1364,13 +1728,15 @@ class SunMaoController {
 
     private fun refreshDockAndDrawerUi(statusOverride: String? = null) {
         val bp = ApprenticeBlueprints.byIndex(activeBlueprintIndex)
+        val templateTitle = activeTemplateId?.let { ApprenticeBlueprints.templateById(it)?.titleZh }
         dockState.value = DockUiState(
             activeBlueprintIndex = activeBlueprintIndex,
-            activeBlueprintTitle = if (freeWorkbenchMode) "自由工坊 · 八卡鲁班" else bp.titleZh,
+            activeBlueprintTitle = templateTitle ?: if (freeWorkbenchMode) "自由工坊 · 八卡鲁班" else bp.titleZh,
             completedCount = completedBlueprints.size,
             drawerOpen = drawerOpen,
             unlockAllMode = unlockAllMode,
             isLuBanCollapsed = luBanFoldTarget > 0.5f || graph.luBanLock?.isCollapsed == true,
+            isLuBanCycleRunning = luBanCycleActive,
             activeCardCount = graph.nodes.size,
             activeEdgeCount = graph.edges.size,
             statusZh = statusOverride ?: dockState.value.statusZh,
@@ -1382,6 +1748,7 @@ class SunMaoController {
             unlockAllMode = unlockAllMode,
             activeBlueprintIndex = activeBlueprintIndex,
             completedBlueprints = completedBlueprints.toSet(),
+            savedCompoundCards = savedCompoundCards.toList(),
         )
     }
 
@@ -1396,6 +1763,7 @@ class SunMaoController {
             completedBlueprints = completedBlueprints.toSet(),
             unlockedCardIds = unlockedCardIds.toSet(),
             unlockAllMode = unlockAllMode,
+            savedCompoundCards = savedCompoundCards.toList(),
         )
         stateStore.save(state)
     }

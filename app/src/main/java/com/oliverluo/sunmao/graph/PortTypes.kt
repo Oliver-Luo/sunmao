@@ -136,6 +136,8 @@ data class CardDefinition(
     val inputPortLabels: List<String> = emptyList(),
     val defaultParam: CardParam? = null,
     val primaryTenonGroup: PortType,
+    val isCompound: Boolean = false,
+    val hasLiveClockOrTimer: Boolean = false,
     val evaluator: (inputs: List<DataValue>, state: CardLiveState) -> DataValue,
 ) {
     val primaryInputType: PortType?
@@ -173,6 +175,68 @@ data class LuBanLockState(
     val name: String,
     val memberNodeIds: List<String>,
     val isCollapsed: Boolean,
-    val shelfX: Float = -0.58f,
-    val shelfY: Float = -0.10f,
+    val shelfX: Float = -0.66f,
+    val shelfY: Float = -0.235f,
 )
+
+/**
+ * Binds one external input slot on a 1-level reusable Lu Ban compound card
+ * to an internal atomic node's input slot.
+ */
+data class CompoundInputBinding(
+    val targetNodeId: String,
+    val targetSlot: Int,
+    val portType: PortType,
+)
+
+/**
+ * Persisted specification of a 1-level reusable Lu Ban Lock sub-graph block.
+ * Strictly 1-level: every internal node must be an atomic card from CardCatalog (no nesting).
+ */
+data class SavedCompoundCardSpec(
+    val id: String,
+    val title: String,
+    val inputPorts: List<PortType>,
+    val inputBindings: List<CompoundInputBinding>,
+    val outputType: PortType?,
+    val outputNodeId: String?,
+    val primaryTenonGroup: PortType,
+    val internalNodes: List<PersistedNode>,
+    val internalEdges: List<GraphEdge>,
+) {
+    fun portSignatureZh(): String {
+        val inSig = if (inputPorts.isEmpty()) "自驱" else inputPorts.joinToString("+") { it.shapeZh }
+        val outSig = outputType?.shapeZh ?: "终端"
+        return "$inSig→$outSig"
+    }
+}
+
+/**
+ * Deterministic timing phases for the <= 20s luban_cycle showcase loop (total = 15.0s).
+ */
+enum class LuBanCyclePhase {
+    RUNNING_CARDS,
+    COLLAPSING,
+    LOCK_BEAMING,
+    UNFOLDING,
+    SETTLE,
+}
+
+object LuBanCycleSchedule {
+    const val RUNNING_END_SEC: Float = 4.0f
+    const val COLLAPSE_END_SEC: Float = 6.2f
+    const val BEAMING_END_SEC: Float = 12.2f
+    const val UNFOLD_END_SEC: Float = 14.4f
+    const val TOTAL_DURATION_SEC: Float = 15.0f
+
+    fun phaseAt(elapsedSec: Float): LuBanCyclePhase {
+        val t = ((elapsedSec % TOTAL_DURATION_SEC) + TOTAL_DURATION_SEC) % TOTAL_DURATION_SEC
+        return when {
+            t < RUNNING_END_SEC -> LuBanCyclePhase.RUNNING_CARDS
+            t < COLLAPSE_END_SEC -> LuBanCyclePhase.COLLAPSING
+            t < BEAMING_END_SEC -> LuBanCyclePhase.LOCK_BEAMING
+            t < UNFOLD_END_SEC -> LuBanCyclePhase.UNFOLDING
+            else -> LuBanCyclePhase.SETTLE
+        }
+    }
+}

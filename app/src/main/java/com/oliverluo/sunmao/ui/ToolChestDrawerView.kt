@@ -39,15 +39,17 @@ import com.pico.spatial.ui.design.Text
 
 /**
  * Organized Tool-Chest Drawer sorted cleanly by the 3 sculpted tenon shapes:
- * Square Gold (Table), Amethyst Diamond (Image), and Cyan Round (Number).
- * Replaces any clipped horizontal "+" debug strip and integrates the 12 Apprentice Blueprints selector.
+ * Square Gold (Table), Amethyst Diamond (Image), and Cyan Round (Number),
+ * plus 1-tap living-room templates, saved 1-level reusable Lu Ban blocks, and the 12 Apprentice Blueprints.
  */
 @Composable
 fun ToolChestDrawerView(
     state: ToolChestDrawerUiState,
     onSpawnCard: (String) -> Unit,
+    onSpawnCompoundCard: (String) -> Unit,
     onSelectBlueprint: (Int) -> Unit,
-    onLaunchLuBanRoadshow: () -> Unit,
+    onLoadTemplate: (String) -> Unit,
+    onLaunchLuBanCycle: () -> Unit,
     onClose: () -> Unit,
 ) {
     if (!state.visible) return
@@ -65,45 +67,48 @@ fun ToolChestDrawerView(
             highlightAccent = null,
         ) {
             Column(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
+                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                // Header row
+                // Header row with 1-tap Living-Room Templates (<= 2 pinches from launch!)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "木工工具箱 · 已解锁 $unlockedCount / 18 卡",
+                        text = "木工工具箱 · $unlockedCount / 18 卡",
                         style = PicoTheme.typography.titleMedium.copy(
-                            fontSize = 18.sp,
+                            fontSize = 17.sp,
                             fontWeight = FontWeight.SemiBold,
                         ),
                         color = SpatialGlassPalette.TextPrimary,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(SpatialGlassPalette.PurpleGlow.copy(alpha = 0.28f))
-                                .border(1.dp, SpatialGlassPalette.PurpleGlow, RoundedCornerShape(10.dp))
-                                .clickable { onLaunchLuBanRoadshow() }
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
-                                .semantics { contentDescription = "加载八卡鲁班锁" },
-                        ) {
-                            Text(
-                                text = "八卡鲁班工坊",
-                                style = PicoTheme.typography.labelLarge.copy(fontSize = 14.sp),
-                                color = Color.White,
-                            )
-                        }
+                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        DrawerActionPill(
+                            label = "个人预算仪",
+                            desc = "加载个人预算仪",
+                            accent = SpatialGlassPalette.GoldTenon,
+                            onClick = { onLoadTemplate(ApprenticeBlueprints.TEMPLATE_BUDGET_ID) },
+                        )
+                        DrawerActionPill(
+                            label = "番茄专注台",
+                            desc = "加载番茄专注氛围台",
+                            accent = Color(0xFF34D399),
+                            onClick = { onLoadTemplate(ApprenticeBlueprints.TEMPLATE_POMODORO_ID) },
+                        )
+                        DrawerActionPill(
+                            label = "鲁班循环",
+                            desc = "启动八卡鲁班循环",
+                            accent = SpatialGlassPalette.PurpleGlow,
+                            onClick = onLaunchLuBanCycle,
+                        )
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(Color.White.copy(alpha = 0.14f))
                                 .clickable { onClose() }
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .padding(horizontal = 11.dp, vertical = 5.dp)
                                 .semantics { contentDescription = "关闭工具箱" },
                         ) {
                             Text(
@@ -115,7 +120,7 @@ fun ToolChestDrawerView(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(7.dp))
 
                 // 3-Column Tenon-Sorted Card Chest (Square Gold / Diamond Amethyst / Round Cyan)
                 Row(
@@ -148,7 +153,53 @@ fun ToolChestDrawerView(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                // Saved 1-Level Reusable Lu Ban Compound Blocks Shelf
+                if (state.savedCompoundCards.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "已存鲁班块:",
+                            style = PicoTheme.typography.labelLarge.copy(
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = SpatialGlassPalette.GoldTenon,
+                        )
+                        for (spec in state.savedCompoundCards) {
+                            val accent = when (spec.primaryTenonGroup) {
+                                PortType.TABLE -> SpatialGlassPalette.GoldTenon
+                                PortType.IMAGE -> SpatialGlassPalette.PurpleGlow
+                                PortType.NUMBER -> SpatialGlassPalette.BlueGlow
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(accent.copy(alpha = 0.22f))
+                                    .border(1.2.dp, accent, RoundedCornerShape(10.dp))
+                                    .clickable { onSpawnCompoundCard(spec.id) }
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    .semantics { contentDescription = "取出鲁班块 ${spec.title}" },
+                            ) {
+                                Text(
+                                    text = "${spec.title} [${spec.portSignatureZh()}]",
+                                    style = PicoTheme.typography.labelMedium.copy(
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    color = Color.White,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
 
                 // 12 Progressive Apprentice Blueprints Selector Strip
                 Row(
@@ -177,7 +228,7 @@ fun ToolChestDrawerView(
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(bg)
                                 .clickable { onSelectBlueprint(bp.index) }
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
                                 .semantics { contentDescription = "图谱${bp.index}" },
                         ) {
                             Text(
@@ -193,6 +244,33 @@ fun ToolChestDrawerView(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DrawerActionPill(
+    label: String,
+    desc: String,
+    accent: Color,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(accent.copy(alpha = 0.24f))
+            .border(1.dp, accent, RoundedCornerShape(10.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 11.dp, vertical = 5.dp)
+            .semantics { contentDescription = desc },
+    ) {
+        Text(
+            text = label,
+            style = PicoTheme.typography.labelLarge.copy(
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+            ),
+            color = Color.White,
+        )
     }
 }
 

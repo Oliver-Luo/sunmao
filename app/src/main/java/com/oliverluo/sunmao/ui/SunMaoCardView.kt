@@ -232,6 +232,23 @@ fun SunMaoCardView(
                                     color = Color.White,
                                 )
                             }
+                        } else if (state.isCompound) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MiterJoineryGold.copy(alpha = 0.28f))
+                                    .border(1.dp, MiterJoineryGold.copy(alpha = 0.80f), RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                            ) {
+                                Text(
+                                    text = "鲁班块",
+                                    style = PicoTheme.typography.labelMedium.copy(
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    color = Color(0xFFFFE5A3),
+                                )
+                            }
                         } else if (state.paramLabel != null && state.definitionId != CardCatalog.SRC_DIAL) {
                             Box(
                                 modifier = Modifier
@@ -839,7 +856,7 @@ private fun ImagePreviewVisual(image: DataValue.ImageVal, isStale: Boolean) {
                 bitmap = bitmap,
                 contentDescription = "实时生成图像",
                 contentScale = ContentScale.Crop,
-                filterQuality = FilterQuality.Low,
+                filterQuality = FilterQuality.High,
                 colorFilter = filter,
                 modifier = Modifier.fillMaxSize(),
             )

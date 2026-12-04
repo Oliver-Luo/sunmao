@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -25,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
@@ -43,6 +46,7 @@ import com.oliverluo.spatialkit.SpatialGlassPalette
 import com.oliverluo.sunmao.graph.PortType
 import com.oliverluo.sunmao.scene.DeskGaugeWidgetUiState
 import com.oliverluo.sunmao.scene.GhostBlueprintUiState
+import com.oliverluo.sunmao.scene.PlinthNameplateUiState
 import com.oliverluo.sunmao.scene.ReceiptWidgetUiState
 import com.oliverluo.sunmao.scene.WallPosterWidgetUiState
 import com.oliverluo.sunmao.scene.WoodChimeWidgetUiState
@@ -88,7 +92,7 @@ fun WallPosterWidgetView(state: WallPosterWidgetUiState) {
                         bitmap = bitmap,
                         contentDescription = "空间壁画 ${state.title}",
                         contentScale = ContentScale.Crop,
-                        filterQuality = FilterQuality.Low,
+                        filterQuality = FilterQuality.High,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -427,6 +431,105 @@ fun GhostBlueprintView(
                     style = PicoTheme.typography.bodyMedium.copy(fontSize = 14.sp),
                     color = SpatialGlassPalette.TextPrimary,
                 )
+            }
+        }
+    }
+}
+
+private val BrushedBrassFrameBrush = Brush.linearGradient(
+    colors = listOf(
+        Color(0xFFF3D58D),
+        Color(0xFFC59442),
+        Color(0xFF7B5620),
+        Color(0xFFE7C26E),
+    ),
+)
+
+private val BronzePlaqueSurfaceBrush = Brush.verticalGradient(
+    colors = listOf(
+        Color(0xFF1F160E),
+        Color(0xFF130D08),
+        Color(0xFF1B120B),
+    ),
+)
+
+/**
+ * 5. Brushed-Brass Gallery Nameplate mounted flush on the front face of the Carved Walnut Plinth.
+ * Engineered with bold, high-contrast typography legible at 2m in 1440p stills.
+ */
+@Composable
+fun PlinthNameplateView(state: PlinthNameplateUiState) {
+    if (!state.visible) return
+    val dotColor = if (state.isActiveRunning) {
+        if (state.pulseOn) Color(0xFF34D399) else Color(0xFFFFC53D)
+    } else {
+        Color(0xFFD99E4E)
+    }
+
+    PicoTheme {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(14.dp))
+                .background(BrushedBrassFrameBrush)
+                .padding(4.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(BronzePlaqueSurfaceBrush)
+                    .border(
+                        width = 1.5.dp,
+                        color = Color(0xFFF3D58D).copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(10.dp),
+                    )
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                // Live brushed-brass + emerald pulse indicator rivet
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(dotColor.copy(alpha = 0.28f))
+                        .border(2.dp, dotColor, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(dotColor),
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        text = state.title,
+                        style = PicoTheme.typography.headlineSmall.copy(
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.2.sp,
+                        ),
+                        color = Color(0xFFFFF2CE),
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = state.subtitle,
+                        style = PicoTheme.typography.titleSmall.copy(
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Medium,
+                            fontFamily = FontFamily.Monospace,
+                        ),
+                        color = Color(0xFFE5BA68),
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }

@@ -330,17 +330,21 @@ class DataflowGraph {
         if (deltaSeconds <= 0.0) return emptyList()
         val dirtyRoots = ArrayList<String>()
         for (node in nodeMap.values) {
-            when (node.definition.id) {
-                CardCatalog.SRC_CLOCK -> {
+            when {
+                node.definition.id == CardCatalog.SRC_CLOCK -> {
                     node.clockSeconds = round2(node.clockSeconds + deltaSeconds)
                     dirtyRoots.add(node.instanceId)
                 }
-                CardCatalog.SRC_TIMER -> {
+                node.definition.id == CardCatalog.SRC_TIMER -> {
                     if (node.secondaryParam >= 0.5) {
                         val maxDur = node.paramValue.coerceAtLeast(1.0)
                         node.clockSeconds = round2((node.clockSeconds + deltaSeconds).coerceAtMost(maxDur))
                         dirtyRoots.add(node.instanceId)
                     }
+                }
+                node.definition.isCompound && node.definition.hasLiveClockOrTimer -> {
+                    node.clockSeconds = round2(node.clockSeconds + deltaSeconds)
+                    dirtyRoots.add(node.instanceId)
                 }
             }
         }
@@ -358,12 +362,14 @@ class DataflowGraph {
     fun collapseToLuBanLock(
         memberNodeIds: List<String>,
         name: String = "八卡鲁班锁",
-        shelfX: Float = -0.58f,
-        shelfY: Float = -0.10f,
+        shelfX: Float = -0.66f,
+        shelfY: Float = -0.235f,
     ): Boolean {
         val uniqueIds = memberNodeIds.distinct()
         if (uniqueIds.size < 2) return false
         if (!uniqueIds.all { nodeMap.containsKey(it) }) return false
+        // Strict 1-level rule: never fold a compound Lu Ban block inside another lock (no nesting)
+        if (uniqueIds.any { nodeMap[it]?.definition?.isCompound == true }) return false
 
         val lockId = "luban_${++lockCounter}"
         luBanLock = LuBanLockState(
@@ -375,6 +381,96 @@ class DataflowGraph {
             shelfY = shelfY,
         )
         return true
+    }
+
+    /**
+     * Extracts a strictly 1-level reusable Lu Ban compound card specification from the currently
+     * collapsed Lu Ban Lock (or explicit atomic member node IDs), inferring its external input
+     * and output PortTypes automatically. Returns null if any member is already a compound card.
+     */
+    fun extractCompoundCardSpec(
+        compoundId: String,
+        titleOverride: String? = null,
+        explicitMemberIds: List<String>? = null,
+    ): SavedCompoundCardSpec? {
+        val rawMembers = (explicitMemberIds ?: luBanLock?.memberNodeIds)?.distinct() ?: return null
+        if (rawMembers.size < 2) return null
+        if (!rawMembers.all { nodeMap.containsKey(it) }) return null
+        // Strict 1-level guard: disallow nested sub-graphs
+        if (rawMembers.any { nodeMap[it]?.definition?.isCompound == true }) return null
+
+        val memberSet = rawMembers.toSet()
+        val orderedIds = topologicalOrder(memberSet)
+        if (orderedIds.size < 2) return null
+
+        val internalNodes = orderedIds.mapNotNull { id ->
+            val n = nodeMap[id] ?: return@mapNotNull null
+            PersistedNode(
+                instanceId = n.instanceId,
+                definitionId = n.definition.id,
+                paramValue = n.paramValue,
+                secondaryParam = n.secondaryParam,
+                editableRows = n.editableRows.toList(),
+                clockSeconds = n.clockSeconds,
+            )
+        }
+        val internalEdges = edgeList.filter { it.fromId in memberSet && it.toId in memberSet }
+
+        // Infer external input bindings (max 2): external incoming edges first, then unconnected internal slots
+        val bindings = ArrayList<CompoundInputBinding>(2)
+        val seenSlots = HashSet<Pair<String, Int>>()
+
+        for (id in orderedIds) {
+            val inc = incomingByNode[id].orEmpty().sortedBy { it.toInputSlot }
+            for (e in inc) {
+                if (e.fromId !in memberSet && seenSlots.add(id to e.toInputSlot) && bindings.size < 2) {
+                    bindings.add(CompoundInputBinding(id, e.toInputSlot, e.portType))
+                }
+            }
+        }
+        for (id in orderedIds) {
+            if (bindings.size >= 2) break
+            val node = nodeMap[id] ?: continue
+            val inc = incomingByNode[id].orEmpty()
+            for (slot in node.definition.inputPorts.indices) {
+                if (bindings.size >= 2) break
+                val hasInternalFeed = inc.any { it.toInputSlot == slot && it.fromId in memberSet }
+                if (!hasInternalFeed && seenSlots.add(id to slot)) {
+                    bindings.add(CompoundInputBinding(id, slot, node.definition.inputPorts[slot]))
+                }
+            }
+        }
+
+        // Infer external output: prefer node feeding an external downstream card, else last internal leaf with output
+        val externalFeedNodeId = orderedIds.lastOrNull { id ->
+            val def = nodeMap[id]?.definition
+            def?.outputType != null && outgoingByNode[id].orEmpty().any { it.toId !in memberSet }
+        }
+        val internalLeafNodeId = orderedIds.lastOrNull { id ->
+            val def = nodeMap[id]?.definition
+            def?.outputType != null && outgoingByNode[id].orEmpty().none { it.toId in memberSet }
+        }
+        val fallbackOutNodeId = orderedIds.lastOrNull { id ->
+            nodeMap[id]?.definition?.outputType != null
+        }
+        val resolvedOutNodeId = externalFeedNodeId ?: internalLeafNodeId ?: fallbackOutNodeId
+        val resolvedOutType = resolvedOutNodeId?.let { nodeMap[it]?.definition?.outputType }
+        val inputPorts = bindings.map { it.portType }
+        val primaryTenon = resolvedOutType ?: inputPorts.firstOrNull() ?: PortType.NUMBER
+        val defaultTitle = titleOverride?.trim()?.takeIf { it.isNotEmpty() }
+            ?: "鲁班块·${orderedIds.size}卡"
+
+        return SavedCompoundCardSpec(
+            id = compoundId,
+            title = defaultTitle,
+            inputPorts = inputPorts,
+            inputBindings = bindings,
+            outputType = resolvedOutType,
+            outputNodeId = resolvedOutNodeId,
+            primaryTenonGroup = primaryTenon,
+            internalNodes = internalNodes,
+            internalEdges = internalEdges,
+        )
     }
 
     fun expandLuBanLock(): List<String> {
@@ -408,8 +504,15 @@ class DataflowGraph {
             .map { it.instanceId }
             .toSet()
 
-        val pool = nodeMap.keys.filterNot { it in excludedPosterIds }.toSet()
-        val effectivePool = if (pool.size >= 2) pool else nodeMap.keys.toSet()
+        val pool = nodeMap.values
+            .filter { n -> !n.definition.isCompound && n.instanceId !in excludedPosterIds }
+            .map { it.instanceId }
+            .toSet()
+        val atomicAll = nodeMap.values
+            .filter { !it.definition.isCompound }
+            .map { it.instanceId }
+            .toSet()
+        val effectivePool = if (pool.size >= 2) pool else atomicAll
 
         // Build undirected adjacency within effectivePool to find largest connected component
         val undir = HashMap<String, ArrayList<String>>(effectivePool.size * 2)
@@ -652,6 +755,90 @@ class DataflowGraph {
     }
 
     companion object {
+        /**
+         * Instantiates a live executable 1-level CardDefinition from a SavedCompoundCardSpec.
+         * Returns null if any internal node is missing from the 18-card atomic CardCatalog (no nesting).
+         */
+        fun buildCompoundCardDefinition(spec: SavedCompoundCardSpec): CardDefinition? {
+            if (spec.internalNodes.size < 2) return null
+            // Strict 1-level invariant: every internal node must be an atomic CardCatalog card
+            for (pn in spec.internalNodes) {
+                val atomicDef = CardCatalog.byId(pn.definitionId) ?: return null
+                if (atomicDef.isCompound) return null
+            }
+            val hasLive = spec.internalNodes.any { pn ->
+                pn.definitionId == CardCatalog.SRC_CLOCK ||
+                    (pn.definitionId == CardCatalog.SRC_TIMER && pn.secondaryParam >= 0.5)
+            }
+            val role = when {
+                spec.outputType == null -> CardRole.SINK
+                spec.inputPorts.isEmpty() -> CardRole.SOURCE
+                else -> CardRole.TRANSFORM
+            }
+            val labels = if (spec.inputPorts.size == 2) listOf("入A", "入B") else emptyList()
+
+            return CardDefinition(
+                id = spec.id,
+                title = spec.title,
+                role = role,
+                inputPorts = spec.inputPorts,
+                outputType = spec.outputType,
+                inputPortLabels = labels,
+                defaultParam = null,
+                primaryTenonGroup = spec.primaryTenonGroup,
+                isCompound = true,
+                hasLiveClockOrTimer = hasLive,
+                evaluator = { inputs, state ->
+                    if (inputs.any { it is DataValue.Stale }) {
+                        DataValue.Stale
+                    } else {
+                        val sub = DataflowGraph()
+                        for (pn in spec.internalNodes) {
+                            val atomicDef = CardCatalog.byId(pn.definitionId) ?: continue
+                            val liveClock = when {
+                                pn.definitionId == CardCatalog.SRC_CLOCK ->
+                                    round2(pn.clockSeconds + state.clockSeconds)
+                                pn.definitionId == CardCatalog.SRC_TIMER && pn.secondaryParam >= 0.5 ->
+                                    round2((pn.clockSeconds + state.clockSeconds).coerceAtMost(pn.paramValue.coerceAtLeast(1.0)))
+                                else -> pn.clockSeconds
+                            }
+                            sub.addCard(
+                                definition = atomicDef,
+                                instanceId = pn.instanceId,
+                                initialParam = pn.paramValue,
+                                secondaryParam = pn.secondaryParam,
+                                editableRows = pn.editableRows,
+                                clockSeconds = liveClock,
+                            )
+                        }
+                        for (e in spec.internalEdges) {
+                            sub.connect(e.fromId, e.toId, e.toInputSlot)
+                        }
+                        for ((idx, binding) in spec.inputBindings.withIndex()) {
+                            val extVal = inputs.getOrNull(idx) ?: DataValue.Empty
+                            if (extVal !is DataValue.Empty && extVal !is DataValue.Stale) {
+                                val extDef = CardDefinition(
+                                    id = "__compound_in_$idx",
+                                    title = "IN$idx",
+                                    role = CardRole.SOURCE,
+                                    inputPorts = emptyList(),
+                                    outputType = binding.portType,
+                                    primaryTenonGroup = binding.portType,
+                                    evaluator = { _, _ -> extVal },
+                                )
+                                val extId = "__compound_ext_$idx"
+                                sub.addCard(extDef, instanceId = extId)
+                                sub.connect(extId, binding.targetNodeId, binding.targetSlot)
+                            }
+                        }
+                        sub.evaluateIncremental(null)
+                        val outId = spec.outputNodeId ?: spec.internalNodes.lastOrNull()?.instanceId
+                        if (outId != null) sub.outputOf(outId) else DataValue.Empty
+                    }
+                },
+            )
+        }
+
         internal fun round2(v: Double): Double = round(v * 100.0) / 100.0
 
         internal fun canonDouble2(v: Double): String {

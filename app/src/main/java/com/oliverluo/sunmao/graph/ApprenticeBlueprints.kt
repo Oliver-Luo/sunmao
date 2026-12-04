@@ -34,6 +34,17 @@ data class ApprenticeBlueprint(
     val ghost: GhostTargetSpec,
 )
 
+/**
+ * Ready-to-run practical living-room template activated in <= 2 pinches (< 5 seconds).
+ */
+data class LivingRoomTemplate(
+    val id: String,
+    val titleZh: String,
+    val subtitleZh: String,
+    val cards: List<BlueprintCardSpec>,
+    val edges: List<BlueprintEdgeSpec>,
+)
+
 object ApprenticeBlueprints {
     val starterUnlockedCardIds: Set<String> = setOf(
         CardCatalog.SRC_DIAL,
@@ -67,6 +78,61 @@ object ApprenticeBlueprints {
         BlueprintEdgeSpec("lb_noise_b", "lb_blend", 1),
         BlueprintEdgeSpec("lb_blend", "lb_poster", 0),
     )
+
+    const val TEMPLATE_BUDGET_ID: String = "template_budget"
+    const val TEMPLATE_POMODORO_ID: String = "template_pomodoro"
+
+    val livingRoomTemplates: List<LivingRoomTemplate> = listOf(
+        // 1. 个人预算仪 (Budget Station): Editable 5-Row Expense Table -> Filter / Sum -> Desk Gauge + Thermal Receipt + Chime
+        LivingRoomTemplate(
+            id = TEMPLATE_BUDGET_ID,
+            titleZh = "个人预算仪",
+            subtitleZh = "可编辑记账表 → 筛选/求和 → 表盘 · 小票机 · 木琴预警",
+            cards = listOf(
+                BlueprintCardSpec("bt_table", CardCatalog.SRC_TABLE, -0.46f, 0.14f, initialParam = 0.0),
+                BlueprintCardSpec("bt_filter", CardCatalog.XF_FILTER, -0.14f, 0.14f, initialParam = 50.0),
+                BlueprintCardSpec("bt_sum", CardCatalog.XF_SUM, 0.18f, 0.14f),
+                BlueprintCardSpec("bt_gauge", CardCatalog.SINK_GAUGE, 0.48f, 0.24f),
+                BlueprintCardSpec("bt_receipt", CardCatalog.SINK_RECEIPT, 0.18f, -0.14f),
+                BlueprintCardSpec("bt_chime", CardCatalog.SINK_CHIME, 0.48f, -0.06f),
+            ),
+            edges = listOf(
+                BlueprintEdgeSpec("bt_table", "bt_filter", 0),
+                BlueprintEdgeSpec("bt_filter", "bt_sum", 0),
+                BlueprintEdgeSpec("bt_filter", "bt_receipt", 0),
+                BlueprintEdgeSpec("bt_sum", "bt_gauge", 0),
+                BlueprintEdgeSpec("bt_sum", "bt_chime", 0),
+            ),
+        ),
+        // 2. 番茄专注氛围台 (Pomodoro Ambience): Pomodoro Timer + Clock -> Mood-Shifting Wall Poster + Wood Chime
+        LivingRoomTemplate(
+            id = TEMPLATE_POMODORO_ID,
+            titleZh = "番茄专注氛围台",
+            subtitleZh = "番茄钟 + 时钟 → 随专注进度流转的翡翠壁画 + 完工木琴",
+            cards = listOf(
+                BlueprintCardSpec("pm_timer", CardCatalog.SRC_TIMER, -0.48f, 0.18f, initialParam = 300.0, secondaryParam = 1.0),
+                BlueprintCardSpec("pm_clock", CardCatalog.SRC_CLOCK, -0.48f, -0.10f, initialParam = 0.0),
+                BlueprintCardSpec("pm_noise_a", CardCatalog.XF_NOISE, -0.20f, 0.18f, initialParam = 0.0),
+                BlueprintCardSpec("pm_kal", CardCatalog.XF_KALEIDO, 0.08f, 0.18f, initialParam = 0.0),
+                BlueprintCardSpec("pm_noise_b", CardCatalog.XF_NOISE, -0.20f, -0.10f, initialParam = 2.0),
+                BlueprintCardSpec("pm_blend", CardCatalog.XF_BLEND, 0.36f, 0.04f, initialParam = 0.0),
+                BlueprintCardSpec("pm_chime", CardCatalog.SINK_CHIME, -0.20f, 0.42f),
+                BlueprintCardSpec("pm_poster", CardCatalog.SINK_POSTER, 0.68f, 0.04f),
+            ),
+            edges = listOf(
+                BlueprintEdgeSpec("pm_timer", "pm_noise_a", 0),
+                BlueprintEdgeSpec("pm_noise_a", "pm_kal", 0),
+                BlueprintEdgeSpec("pm_timer", "pm_chime", 0),
+                BlueprintEdgeSpec("pm_clock", "pm_noise_b", 0),
+                BlueprintEdgeSpec("pm_kal", "pm_blend", 0),
+                BlueprintEdgeSpec("pm_noise_b", "pm_blend", 1),
+                BlueprintEdgeSpec("pm_blend", "pm_poster", 0),
+            ),
+        ),
+    )
+
+    fun templateById(id: String): LivingRoomTemplate? =
+        livingRoomTemplates.firstOrNull { it.id == id }
 
     val blueprints: List<ApprenticeBlueprint> = listOf(
         // 1. Dial -> Gauge (1-snap onboarding)
