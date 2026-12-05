@@ -1,5 +1,8 @@
 package com.oliverluo.sunmao.scene
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import com.oliverluo.spatialkit.BoardSpec
@@ -17,13 +20,16 @@ import com.oliverluo.sunmao.graph.ConnectionResult
 import com.oliverluo.sunmao.graph.DataValue
 import com.oliverluo.sunmao.graph.DataflowGraph
 import com.oliverluo.sunmao.graph.EditableTableRow
+import com.oliverluo.sunmao.graph.ExportResult
 import com.oliverluo.sunmao.graph.GhostTargetSpec
 import com.oliverluo.sunmao.graph.LuBanCyclePhase
 import com.oliverluo.sunmao.graph.LuBanCycleSchedule
+import com.oliverluo.sunmao.graph.PersistedWorkbenchState
 import com.oliverluo.sunmao.graph.PortType
 import com.oliverluo.sunmao.graph.SavedCardPose
 import com.oliverluo.sunmao.graph.SavedCompoundCardSpec
 import com.oliverluo.sunmao.graph.SavedWidgetPose
+import com.oliverluo.sunmao.graph.SunMaoExporter
 import com.oliverluo.sunmao.graph.SunMaoStateCodec
 import com.oliverluo.sunmao.platform.LaunchCommand
 import com.oliverluo.sunmao.platform.LaunchCommandBus
@@ -34,6 +40,7 @@ import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.math.EulerAngles
 import com.pico.spatial.core.math.Vector3
+import java.io.File
 import kotlin.math.abs
 
 data class CardSlotUiState(
@@ -377,23 +384,28 @@ class SunMaoController {
             unlockAllMode = true
             unlockedCardIds.addAll(CardCatalog.allDefinitions.map { it.id })
         }
-        when {
-            cmd.roadshow == "luban" -> loadLuBanRoadshow(autoFold = false)
-            cmd.roadshow == "luban_folded" -> loadLuBanRoadshow(autoFold = true)
-            cmd.roadshow == "luban_cycle" -> startLuBanCycle()
-            cmd.roadshow == ApprenticeBlueprints.TEMPLATE_BUDGET_ID ->
-                loadLivingRoomTemplate(ApprenticeBlueprints.TEMPLATE_BUDGET_ID)
-            cmd.roadshow == ApprenticeBlueprints.TEMPLATE_POMODORO_ID ->
-                loadLivingRoomTemplate(ApprenticeBlueprints.TEMPLATE_POMODORO_ID)
-            cmd.blueprintIndex != null -> loadBlueprint(cmd.blueprintIndex, persist = true)
-            else -> {
-                val restored = if (!cmd.clearSave) stateStore.load() else null
-                if (restored != null && restored.nodes.isNotEmpty()) {
-                    restorePersistedWorkbench(restored)
-                } else {
-                    loadBlueprint(1, persist = true)
+        val hasSceneNavigation = cmd.roadshow != null || cmd.blueprintIndex != null || cmd.clearSave
+        if (hasSceneNavigation || graph.nodes.isEmpty()) {
+            when {
+                cmd.roadshow == "luban" -> loadLuBanRoadshow(autoFold = false)
+                cmd.roadshow == "luban_folded" -> loadLuBanRoadshow(autoFold = true)
+                cmd.roadshow == "luban_cycle" -> startLuBanCycle()
+                cmd.roadshow == ApprenticeBlueprints.TEMPLATE_BUDGET_ID ->
+                    loadLivingRoomTemplate(ApprenticeBlueprints.TEMPLATE_BUDGET_ID)
+                cmd.roadshow == ApprenticeBlueprints.TEMPLATE_POMODORO_ID ->
+                    loadLivingRoomTemplate(ApprenticeBlueprints.TEMPLATE_POMODORO_ID)
+                cmd.blueprintIndex != null -> loadBlueprint(cmd.blueprintIndex, persist = true)
+                else -> {
+                    val restored = if (!cmd.clearSave) stateStore.load() else null
+                    if (restored != null && restored.nodes.isNotEmpty()) {
+                        restorePersistedWorkbench(restored)
+                    } else {
+                        loadBlueprint(1, persist = true)
+                    }
                 }
             }
+        } else if (cmd.unlockAll) {
+            refreshDockAndDrawerUi()
         }
         when (cmd.demo) {
             "drawer" -> setDrawerOpen(true)
@@ -406,9 +418,12 @@ class SunMaoController {
             }
             "cycle" -> startLuBanCycle()
         }
+        when (cmd.sunmaoCmd) {
+            "export" -> exportWorkshop()
+        }
     }
 
-    private fun restorePersistedWorkbench(state: com.oliverluo.sunmao.graph.PersistedWorkbenchState) {
+    private fun restorePersistedWorkbench(state: PersistedWorkbenchState) {
         stopLuBanCycle(silent = true)
         activeTemplateId = null
         activeBlueprintIndex = state.activeBlueprintIndex.coerceIn(1, ApprenticeBlueprints.blueprints.size)
@@ -431,6 +446,7 @@ class SunMaoController {
         clearSlotMappings()
         savedCardPoses.clear()
         SunMaoStateCodec.restoreIntoGraph(state, graph)
+        activeTemplateId = SunMaoExporter.resolveActiveTemplateId(graph, explicitTemplateId = null)
         for ((id, savedPose) in state.cardPoses) {
             savedCardPoses[id] = PanelPose2D(savedPose.x, savedPose.y, savedPose.layer, savedPose.rollDeg)
         }
@@ -1015,6 +1031,84 @@ class SunMaoController {
             freeWorkbenchMode -> loadLuBanRoadshow(autoFold = false)
             else -> loadBlueprint(activeBlueprintIndex, persist = true)
         }
+    }
+
+    /**
+     * Exports the active workshop as a Chinese Markdown receipt/report (.md) and lossless
+     * versioned JSON snapshot (.json) into app-scoped exports/ (zero runtime permissions),
+     * then copies a concise plain-text receipt summary to the system clipboard (fail-open).
+     */
+    fun exportWorkshop(overrideDir: File? = null): ExportResult? {
+        val state = captureWorkbenchState()
+        stateStore.save(state)
+        val resolvedTemplateId = SunMaoExporter.resolveActiveTemplateId(graph, activeTemplateId)
+        val explicitTitle = activeTemplateId?.let { ApprenticeBlueprints.templateById(it)?.titleZh }
+            ?: if (freeWorkbenchMode) {
+                null
+            } else {
+                val bp = ApprenticeBlueprints.byIndex(activeBlueprintIndex)
+                "图谱${bp.index} · ${bp.titleZh}"
+            }
+        val graphSnapshot = SunMaoExporter.captureGraphSnapshot(
+            state = state,
+            graph = graph,
+            workspaceTitle = explicitTitle,
+            activeTemplateId = resolvedTemplateId,
+        )
+
+        val exportDir = overrideDir ?: resolveExportDirectory()
+        if (exportDir == null) {
+            audio.playRepulsionThud()
+            refreshDockAndDrawerUi(statusOverride = "导出目录暂不可用，当前工坊已本地保存")
+            return null
+        }
+
+        val result = runCatching {
+            SunMaoExporter.exportToDirectory(
+                dir = exportDir,
+                state = state,
+                graphSnapshot = graphSnapshot,
+            )
+        }.getOrNull()
+
+        if (result == null) {
+            audio.playRepulsionThud()
+            refreshDockAndDrawerUi(statusOverride = "导出写入失败，当前工坊已本地保存")
+            SpatialProbe.emit(
+                app = "sunmao",
+                event = "WORKSHOP_EXPORT_FAILED",
+                fields = mapOf("dir" to exportDir.absolutePath),
+            )
+            return null
+        }
+
+        val copied = copyTextToClipboardBestEffort(
+            label = "榫卯工坊 · ${result.workspaceTitle}",
+            text = result.clipboardSummary,
+        )
+        audio.playMortiseSnap(PortType.TABLE)
+        val banner = if (copied) {
+            "已导出账单与图谱 (.md / .json)，已复制摘要"
+        } else {
+            "已导出账单与图谱 (.md / .json) 至 exports/"
+        }
+        refreshDockAndDrawerUi(statusOverride = banner)
+        SpatialProbe.emit(
+            app = "sunmao",
+            event = "WORKSHOP_EXPORTED",
+            fields = mapOf(
+                "workspaceTitle" to result.workspaceTitle,
+                "reportPath" to result.reportFile.absolutePath,
+                "jsonPath" to result.jsonFile.absolutePath,
+                "latestReportPath" to (result.latestReportFile?.absolutePath ?: ""),
+                "latestJsonPath" to (result.latestJsonFile?.absolutePath ?: ""),
+                "cards" to result.cardCount,
+                "rows" to result.rowCount,
+                "clipboardCopied" to copied,
+                "hash" to result.stateHash.take(16),
+            ),
+        )
+        return result
     }
 
     // ---- Live Source Interactions ----
@@ -1752,10 +1846,10 @@ class SunMaoController {
         )
     }
 
-    private fun persistWorkbenchState() {
+    private fun captureWorkbenchState(): PersistedWorkbenchState {
         snapshotCurrentRigPoses()
         val poseMap = savedCardPoses.mapValues { (_, p) -> SavedCardPose(p.x, p.y, p.layer, p.rollDeg) }
-        val state = SunMaoStateCodec.captureFromGraph(
+        return SunMaoStateCodec.captureFromGraph(
             graph = graph,
             cardPoses = poseMap,
             widgetPoses = widgetPoses.toMap(),
@@ -1765,7 +1859,27 @@ class SunMaoController {
             unlockAllMode = unlockAllMode,
             savedCompoundCards = savedCompoundCards.toList(),
         )
-        stateStore.save(state)
+    }
+
+    private fun persistWorkbenchState() {
+        stateStore.save(captureWorkbenchState())
+    }
+
+    private fun resolveExportDirectory(): File? {
+        if (!SpatialApplication.hasContext()) return null
+        val ctx = SpatialApplication.appContext
+        val external = runCatching { ctx.getExternalFilesDir("exports") }.getOrNull()
+        return external ?: File(ctx.filesDir, "exports")
+    }
+
+    private fun copyTextToClipboardBestEffort(label: String, text: String): Boolean {
+        if (!SpatialApplication.hasContext()) return false
+        return runCatching {
+            val cm = SpatialApplication.appContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                ?: return@runCatching false
+            cm.setPrimaryClip(ClipData.newPlainText(label, text))
+            true
+        }.getOrDefault(false)
     }
 
     private fun rebuildRigRegistrations() {

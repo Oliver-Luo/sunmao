@@ -51,6 +51,7 @@ fun SunMaoDockView(
     onSaveCompoundBlock: () -> Unit,
     onToggleLuBanCycle: () -> Unit,
     onToggleUnlockAll: () -> Unit,
+    onExportWorkshop: () -> Unit,
     onReset: () -> Unit,
 ) {
     PicoTheme {
@@ -184,6 +185,21 @@ fun SunMaoDockView(
                         colors = toggleColors,
                         modifier = Modifier.semantics { contentDescription = "全解锁" },
                     )
+
+                    Button(
+                        onClick = onExportWorkshop,
+                        size = ButtonDefaults.Small,
+                        modifier = Modifier.semantics { contentDescription = "导出成果" },
+                    ) {
+                        Text(
+                            text = "导出成果",
+                            style = PicoTheme.typography.labelLarge.copy(
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            maxLines = 1,
+                        )
+                    }
 
                     Button(
                         onClick = onReset,

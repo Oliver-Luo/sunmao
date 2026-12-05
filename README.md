@@ -29,6 +29,7 @@
   - **番茄专注氛围台**：番茄钟 + 实时时钟 → 墙面万花筒色彩随专注度渐变 + 木琴报时；
   - **1 层可复用鲁班块**：将折叠木榫核一键「存为鲁班块」收入工具箱，自动推导外部强类型榫形、跨重启持久化、异形榫靠近触发物理排斥，严格禁止多层嵌套。
 - **可扩展 Typed DAG 18 活卡片 + 12 张学徒图谱 + 自动校验器**：4 活数据源 + 10 变换卡（含 2 输入对比/并表/叠图）+ 4 常驻客厅组件，三列按榫形分类的木工工具箱抽屉；运行时与 UI 全面解除卡数/图谱上限硬编码，内置纯 Kotlin `SunMaoCatalogValidator` 保障扩展拓扑与强类型安全。
+- **成果离线导出（Markdown 账单报告 + JSON 无损快照）**：控制坞一键「导出成果」（或 `adb` 传入 `--es sunmao_cmd export`），免运行时权限原子写入应用目录 `files/exports/`（含时间戳文件与 `latest_report.md` / `latest_workspace.json`），同步复制账单摘要至系统剪贴板，支持跨会话/跨设备无损带出头显。
 
 ### 实机 / 模拟器截图（v3.0.0，16:9 实拍）
 
@@ -55,7 +56,7 @@
    ```
 
 ### 工程验证、构建与开源文档
-- **自动化单测**：`26/26` JVM 单测全绿（含 `SunMaoCatalogValidator` 全量内置目录与内存态第 19 卡/第 13 蓝图扩展门禁、50 轮连续 `luban_cycle` 零泄漏平堆压测、`N×N` 全端口兼容矩阵、`10,000` 次随机 DAG 压测、24 卡增量求值 `p95 = 0.099 ms`、`50/50` SHA-256 原子持久化与 1 层鲁班块防错校验）。
+- **自动化单测**：`31/31` JVM 单测全绿（含 `SunMaoExporter` Markdown 预算小票报告 / `schemaVersion=1` JSON 快照无损往返与原子落盘校验、`SunMaoCatalogValidator` 全量内置目录与内存态第 19 卡/第 13 蓝图扩展门禁、50 轮连续 `luban_cycle` 零泄漏平堆压测、`N×N` 全端口兼容矩阵、`10,000` 次随机 DAG 压测、24 卡增量求值 `p95 = 0.099 ms`、`50/50` SHA-256 原子持久化与 1 层鲁班块防错校验）。
 - **本地构建（JDK 21，Android SDK Platform 35）**：确保已导出 `ANDROID_HOME` 或在仓库根目录配置 `local.properties`（`sdk.dir=...`）：
   ```bash
   ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
@@ -76,7 +77,7 @@ Inspired by the physical contract of traditional Chinese joinery ("matching join
 - **Walnut-and-Brass Display Plinth & Brushed-Brass Nameplate**: Grounded floor-to-tabletop plinth (`y = 0.00 m..1.06 m`, zero floor gap) with obsidian inlay pad, brass trim, and crisp 26 sp nameplate beneath the rotating 2.6× six-bar Lu Ban Lock-inspired wooden core.
 - **`luban_cycle` 15 s Hero Loop, 3D Bézier Wires & Organic Marble Noise**: Full 15.0 s continuous cycle (`8 cards running → knock-by-knock fold → arched beam to poster → spark burst unfold`), card-avoiding pooled 3D Bézier arcs, 12 pooled snap sparks, and silky C1 fractal jade/walnut noise thumbnails.
 - **2 Practical Room Templates & 1-Level Reusable Lu Ban Block**: Instant **Budget Station** (5-row editable table → Desk Gauge + Thermal Receipt + Wood Chime) and **Pomodoro Ambience** templates; save any collapsed Lu Ban Lock to the Tool-Chest Drawer as a single typed compound card surviving restarts with physical mismatch rejection (no nesting).
-- **Extensible Catalog & Verified Engineering**: Dynamic card/blueprint sizing with pure-Kotlin `SunMaoCatalogValidator` + `26/26` JVM tests passing (`50` consecutive `luban_cycle` cycles with flat heap, `10,000` randomized DAG stress ops, `0.099 ms` p95 incremental eval for 24 cards, `50/50` SHA-256 persistence, and an in-memory 19th-card / 13th-blueprint extension test). See [EXTENDING.md](EXTENDING.md) and [ASSETS_MANIFEST.md](ASSETS_MANIFEST.md).
+- **Extensible Catalog, Offline Export & Verified Engineering**: Dynamic card/blueprint sizing with pure-Kotlin `SunMaoCatalogValidator`, permission-free Markdown/JSON workshop & budget receipt export under `files/exports/` (`latest_report.md` / `latest_workspace.json` + clipboard summary), and `31/31` JVM tests passing (`SunMaoExporter` report & schema v1 SHA-256 round-trip, `50` consecutive `luban_cycle` cycles with flat heap, `10,000` randomized DAG stress ops, `0.099 ms` p95 incremental eval for 24 cards, `50/50` SHA-256 persistence, and an in-memory 19th-card / 13th-blueprint extension test). See [EXTENDING.md](EXTENDING.md) and [ASSETS_MANIFEST.md](ASSETS_MANIFEST.md).
 
 ---
 

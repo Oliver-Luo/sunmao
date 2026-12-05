@@ -206,7 +206,17 @@ object SunMaoStateCodec {
     fun decode(json: String): PersistedWorkbenchState? {
         if (json.isBlank()) return null
         return try {
-            val root = JsonParser(json).parseRoot() as? Map<*, *> ?: return null
+            val root = parseJsonValue(json) as? Map<*, *> ?: return null
+            decodeFromMap(root)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    internal fun parseJsonValue(json: String): Any? = JsonParser(json).parseRoot()
+
+    internal fun decodeFromMap(root: Map<*, *>): PersistedWorkbenchState? {
+        return try {
             val version = root.reqInt("version") ?: return null
             if (version < 1) return null
 
@@ -583,7 +593,7 @@ object SunMaoStateCodec {
 
     private fun safeFloat(v: Float): String = if (v.isFinite()) v.toString() else "0.0"
 
-    private fun appendJsonString(sb: StringBuilder, text: String) {
+    internal fun appendJsonString(sb: StringBuilder, text: String) {
         sb.append('"')
         for (ch in text) {
             when (ch) {

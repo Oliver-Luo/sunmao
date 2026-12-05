@@ -127,6 +127,7 @@ fun HomeStage() {
                     onSaveCompoundBlock = { controller.saveCurrentLuBanAsCompoundBlock() },
                     onToggleLuBanCycle = controller::toggleLuBanCycle,
                     onToggleUnlockAll = controller::toggleUnlockAllMode,
+                    onExportWorkshop = { controller.exportWorkshop() },
                     onReset = controller::resetWorkbench,
                 )
             }
@@ -180,7 +181,7 @@ fun HomeStage() {
                     position = Vector3(0f, 1.13f, -1.02f)
                     eulerAngles = EulerAngles(-16f, 0f, 0f)
                 }
-                components.set(AccessibilityComponent("榫卯控制坞", "工具箱、学徒图谱与鲁班锁"))
+                components.set(AccessibilityComponent("榫卯控制坞", "工具箱、学徒图谱、鲁班锁与成果导出"))
                 root.addChild(this)
                 content.setAccessibilityActions(this, semanticId = "sunmao.dock") {
                     customActions = listOf(
@@ -226,6 +227,10 @@ fun HomeStage() {
                         },
                         CustomAccessibilityAction("触发类型排斥") {
                             controller.triggerRepulsionDemo()
+                            true
+                        },
+                        CustomAccessibilityAction("导出成果") {
+                            controller.exportWorkshop()
                             true
                         },
                         CustomAccessibilityAction("重置工坊") {

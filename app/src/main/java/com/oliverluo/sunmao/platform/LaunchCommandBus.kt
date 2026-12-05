@@ -17,6 +17,7 @@ import com.oliverluo.sunmao.graph.ApprenticeBlueprints
  *   --ez unlock_all true            Unlock all cards in the Tool-Chest Drawer
  *   --ez clear_save true            Wipe persisted workbench state before launch
  *   --es demo drawer|repel|fold|save_compound  Optional deterministic showcase state on startup
+ *   --es sunmao_cmd export          Export current workshop as Markdown + JSON into app exports/
  */
 data class LaunchCommand(
     val roadshow: String? = null,
@@ -24,6 +25,7 @@ data class LaunchCommand(
     val unlockAll: Boolean = false,
     val clearSave: Boolean = false,
     val demo: String? = null,
+    val sunmaoCmd: String? = null,
     val sequence: Long = 0L,
 )
 
@@ -46,8 +48,9 @@ object LaunchCommandBus {
         val unlockAll = intent.getBooleanExtra("unlock_all", false)
         val clearSave = intent.getBooleanExtra("clear_save", false)
         val demo = intent.getStringExtra("demo")?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        val sunmaoCmd = intent.getStringExtra("sunmao_cmd")?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
 
-        if (roadshow == null && blueprint == null && !unlockAll && !clearSave && demo == null) {
+        if (roadshow == null && blueprint == null && !unlockAll && !clearSave && demo == null && sunmaoCmd == null) {
             return
         }
         val cmd = LaunchCommand(
@@ -56,6 +59,7 @@ object LaunchCommandBus {
             unlockAll = unlockAll,
             clearSave = clearSave,
             demo = demo,
+            sunmaoCmd = sunmaoCmd,
             sequence = ++seq,
         )
         pendingCommand = cmd
