@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oliverluo.spatialkit.GlassPanelFrame
 import com.oliverluo.spatialkit.SpatialGlassPalette
+import com.oliverluo.sunmao.graph.ApprenticeBlueprints
 import com.oliverluo.sunmao.scene.DockUiState
 import com.pico.spatial.ui.design.Button
 import com.pico.spatial.ui.design.ButtonDefaults
@@ -39,7 +40,7 @@ private val DockWoodRim = Brush.horizontalGradient(
 
 /**
  * Compact sleek spatial console bar (~45% slimmer, tight padding hugging controls + 1 crisp status line,
- * 15sp-16sp high-contrast typography, warm carved walnut trim).
+ * 15sp-16sp high-contrast typography, warm walnut-and-brass mitered trim).
  */
 @Composable
 fun SunMaoDockView(
@@ -106,7 +107,7 @@ fun SunMaoDockView(
                         modifier = Modifier.semantics { contentDescription = "学徒图谱" },
                     ) {
                         Text(
-                            text = "图谱 ${state.activeBlueprintIndex}/12",
+                            text = "图谱 ${state.activeBlueprintIndex}/${ApprenticeBlueprints.blueprints.size}",
                             style = PicoTheme.typography.labelLarge.copy(
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,

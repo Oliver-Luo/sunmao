@@ -485,7 +485,7 @@ class SunMao3DScene(
         // Pre-allocated Floor-Grounded Carved Walnut Display Plinth (y = 0.000m .. 1.060m)
         val plinthRoot = Entity().apply {
             setName("WalnutDisplayPlinth")
-            components.set(AccessibilityComponent("胡桃木展台", "雕刻胡桃木与拉丝黄铜鲁班锁展台"))
+            components.set(AccessibilityComponent("胡桃木展台", "胡桃木束铜落地展台与六柱鲁班锁意象木榫核"))
             enabled = false
 
             // 1. Floor-flush ebony-walnut foot skirt (y = 0.000..0.012m -> zero floor gap from every angle)

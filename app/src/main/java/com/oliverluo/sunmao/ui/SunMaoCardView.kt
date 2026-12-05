@@ -75,8 +75,8 @@ private val CarvedWalnutFrameBrush = Brush.linearGradient(
 private val MiterJoineryGold = Color(0xFFD99E4E)
 
 /**
- * Smoked-obsidian spatial card UI with authentic carved walnut/amber wood-joinery frame &
- * mitered corner mortise trim (68% obsidian scrim, all text >= 14sp, >= 4.5:1 contrast).
+ * Smoked-obsidian spatial card UI with walnut-and-brass mitered joinery frame &
+ * corner mortise accents (68% obsidian scrim, all text >= 14sp, >= 4.5:1 contrast).
  */
 @Composable
 fun SunMaoCardView(
@@ -105,7 +105,7 @@ fun SunMaoCardView(
                 drawContent()
                 val cr = CornerRadius(24.dp.toPx(), 24.dp.toPx())
                 val frameW = 3.dp.toPx()
-                // Warm carved walnut-and-amber outer wood frame rendered cleanly above glass rim
+                // Warm walnut-and-brass mitered outer wood frame rendered cleanly above glass rim
                 drawRoundRect(
                     brush = CarvedWalnutFrameBrush,
                     topLeft = Offset(frameW * 0.5f, frameW * 0.5f),
@@ -155,7 +155,7 @@ fun SunMaoCardView(
                     .padding(start = 16.dp, end = 22.dp, top = 12.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                // Top grab bar (>= 6x3cm hit area) with warm carved walnut header tint
+                // Top grab bar (>= 6x3cm hit area) with warm walnut-and-brass header tint
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -646,7 +646,7 @@ private fun GenericOutputVisual(
 ) {
     when (output) {
         is DataValue.Table -> {
-            if (definitionId == CardCatalog.XF_FILTER) {
+            if (definitionId == CardCatalog.XF_FILTER || output.filteredOutRows.isNotEmpty()) {
                 FilterTableVisual(table = output)
             } else {
                 CompactTableVisual(table = output)

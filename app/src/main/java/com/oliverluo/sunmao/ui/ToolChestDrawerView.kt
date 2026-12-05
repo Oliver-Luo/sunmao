@@ -40,7 +40,7 @@ import com.pico.spatial.ui.design.Text
 /**
  * Organized Tool-Chest Drawer sorted cleanly by the 3 sculpted tenon shapes:
  * Square Gold (Table), Amethyst Diamond (Image), and Cyan Round (Number),
- * plus 1-tap living-room templates, saved 1-level reusable Lu Ban blocks, and the 12 Apprentice Blueprints.
+ * plus 1-tap living-room templates, saved 1-level reusable Lu Ban blocks, and the Apprentice Blueprints.
  */
 @Composable
 fun ToolChestDrawerView(
@@ -77,7 +77,7 @@ fun ToolChestDrawerView(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "木工工具箱 · $unlockedCount / 18 卡",
+                        text = "木工工具箱 · $unlockedCount / ${CardCatalog.allDefinitions.size} 卡",
                         style = PicoTheme.typography.titleMedium.copy(
                             fontSize = 17.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -201,7 +201,7 @@ fun ToolChestDrawerView(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                // 12 Progressive Apprentice Blueprints Selector Strip
+                // Progressive Apprentice Blueprints Selector Strip
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

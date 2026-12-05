@@ -327,8 +327,16 @@ class SunMaoV3ChampionshipTest {
 
     @Test
     fun organicNoiseThumbnailIsSmoothAndAtomicCatalogStays18() {
-        // Guardrail: atomic catalog MUST remain strictly 18 cards (no 19th atomic card added)
-        assertEquals(18, CardCatalog.allDefinitions.size)
+        // Extensible baseline guardrail: built-in atomic catalog stays >= 18 cards with unique IDs
+        assertTrue(
+            "Atomic catalog must contain at least 18 built-in cards",
+            CardCatalog.allDefinitions.size >= 18,
+        )
+        assertEquals(
+            "All atomic card IDs must be unique",
+            CardCatalog.allDefinitions.size,
+            CardCatalog.allDefinitions.map { it.id }.toSet().size,
+        )
 
         val g = DataflowGraph()
         g.addCard(CardCatalog.byId(CardCatalog.SRC_DIAL)!!, "d", initialParam = 35.0)

@@ -411,7 +411,7 @@ class SunMaoController {
     private fun restorePersistedWorkbench(state: com.oliverluo.sunmao.graph.PersistedWorkbenchState) {
         stopLuBanCycle(silent = true)
         activeTemplateId = null
-        activeBlueprintIndex = state.activeBlueprintIndex.coerceIn(1, 12)
+        activeBlueprintIndex = state.activeBlueprintIndex.coerceIn(1, ApprenticeBlueprints.blueprints.size)
         completedBlueprints.clear()
         completedBlueprints.addAll(state.completedBlueprints)
         unlockedCardIds.clear()
@@ -481,7 +481,7 @@ class SunMaoController {
         }
     }
 
-    /** Loads one of the 12 progressive Apprentice Blueprints with its semi-transparent ghost outline. */
+    /** Loads one of the progressive Apprentice Blueprints with its semi-transparent ghost outline. */
     fun loadBlueprint(index: Int, persist: Boolean = true) {
         stopLuBanCycle(silent = true)
         activeTemplateId = null
@@ -540,7 +540,7 @@ class SunMaoController {
     }
 
     fun nextBlueprint() {
-        val next = if (activeBlueprintIndex >= 12) 1 else activeBlueprintIndex + 1
+        val next = if (activeBlueprintIndex >= ApprenticeBlueprints.blueprints.size) 1 else activeBlueprintIndex + 1
         loadBlueprint(next, persist = true)
     }
 
@@ -819,7 +819,7 @@ class SunMaoController {
         val slotIdx = firstFreeSlot()
         if (slotIdx == null) {
             audio.playRepulsionThud()
-            refreshDockAndDrawerUi(statusOverride = "工坊已达 12 卡上限 · 可先重置后再取出鲁班块")
+            refreshDockAndDrawerUi(statusOverride = "工坊已达 $MAX_CARD_SLOTS 卡上限 · 可先重置后再取出鲁班块")
             return
         }
 
@@ -941,7 +941,7 @@ class SunMaoController {
             audio.playBlueprintUnlocked()
         }
         refreshDockAndDrawerUi(
-            statusOverride = if (unlockAllMode) "自由工坊已解锁全部 18 张榫卯卡片" else "已切回学徒渐进解锁模式",
+            statusOverride = if (unlockAllMode) "自由工坊已解锁全部 ${CardCatalog.allDefinitions.size} 张榫卯卡片" else "已切回学徒渐进解锁模式",
         )
         persistWorkbenchState()
     }
@@ -978,7 +978,7 @@ class SunMaoController {
         val slotIdx = firstFreeSlot()
         if (slotIdx == null) {
             audio.playRepulsionThud()
-            refreshDockAndDrawerUi(statusOverride = "工坊已达 12 卡上限 · 可先折入鲁班锁或重置")
+            refreshDockAndDrawerUi(statusOverride = "工坊已达 $MAX_CARD_SLOTS 卡上限 · 可先折入鲁班锁或重置")
             return
         }
 

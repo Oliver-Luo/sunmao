@@ -74,9 +74,9 @@ object CardCatalog {
         // 2: 木工耗材 (sum = 410)
         listOf(
             EditableTableRow("花梨木", "木材", 180.0),
-            EditableTableRow("雪松方", "木材", 95.0),
+            EditableTableRow("老杉方", "木材", 95.0),
             EditableTableRow("蜂蜡油", "涂装", 42.0),
-            EditableTableRow("铜榫钉", "五金", 65.0),
+            EditableTableRow("黄铜包角", "铜饰", 65.0),
             EditableTableRow("砂纸组", "工具", 28.0),
         ),
     )

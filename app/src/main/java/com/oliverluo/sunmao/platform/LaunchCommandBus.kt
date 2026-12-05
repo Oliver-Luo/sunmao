@@ -1,6 +1,7 @@
 package com.oliverluo.sunmao.platform
 
 import android.content.Intent
+import com.oliverluo.sunmao.graph.ApprenticeBlueprints
 
 /**
  * Captures ADB / launcher intent extras cleanly across Activity create and new-intent
@@ -12,8 +13,8 @@ import android.content.Intent
  *   --es roadshow luban_cycle       Launch the continuous <=20s hero loop (8 cards -> lock -> beam -> unfold)
  *   --es roadshow template_budget   Launch the 1-tap Budget Station living-room template
  *   --es roadshow template_pomodoro Launch the 1-tap Pomodoro Ambience living-room template
- *   --es blueprint 1..12            Open a specific Apprentice Blueprint (also accepts --ei blueprint)
- *   --ez unlock_all true            Unlock all 18 cards in the Tool-Chest Drawer
+ *   --es blueprint 1..N             Open a specific Apprentice Blueprint (also accepts --ei blueprint)
+ *   --ez unlock_all true            Unlock all cards in the Tool-Chest Drawer
  *   --ez clear_save true            Wipe persisted workbench state before launch
  *   --es demo drawer|repel|fold|save_compound  Optional deterministic showcase state on startup
  */
@@ -38,8 +39,9 @@ object LaunchCommandBus {
     fun onIntent(intent: Intent?) {
         if (intent == null) return
         val roadshow = intent.getStringExtra("roadshow")?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
-        val bpInt = intent.getIntExtra("blueprint", -1).takeIf { it in 1..12 }
-        val bpStr = intent.getStringExtra("blueprint")?.trim()?.toIntOrNull()?.takeIf { it in 1..12 }
+        val bpRange = 1..ApprenticeBlueprints.blueprints.size
+        val bpInt = intent.getIntExtra("blueprint", -1).takeIf { it in bpRange }
+        val bpStr = intent.getStringExtra("blueprint")?.trim()?.toIntOrNull()?.takeIf { it in bpRange }
         val blueprint = bpInt ?: bpStr
         val unlockAll = intent.getBooleanExtra("unlock_all", false)
         val clearSave = intent.getBooleanExtra("clear_save", false)

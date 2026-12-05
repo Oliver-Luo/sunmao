@@ -25,22 +25,23 @@ import kotlin.random.Random
 
 class SunMaoV2GraphTest {
 
-    // ---- Gate 1: Exact 18-card catalog & 3 tenon shapes ----
+    // ---- Gate 1: Built-in >=18-card catalog & 3 tenon shapes (extensible) ----
 
     @Test
     fun exact18CardsLibraryAndTenonGroups() {
         val defs = CardCatalog.allDefinitions
-        assertEquals("Catalog must contain exactly 18 cards", 18, defs.size)
-        assertEquals("All card IDs must be unique", 18, defs.map { it.id }.toSet().size)
+        assertTrue("Catalog must contain at least 18 built-in cards", defs.size >= 18)
+        assertEquals("All card IDs must be unique", defs.size, defs.map { it.id }.toSet().size)
 
         val sources = defs.filter { it.role == CardRole.SOURCE }
         val transforms = defs.filter { it.role == CardRole.TRANSFORM }
         val sinks = defs.filter { it.role == CardRole.SINK }
-        assertEquals(4, sources.size)
-        assertEquals(10, transforms.size)
-        assertEquals(4, sinks.size)
+        assertTrue("Expected >= 4 sources", sources.size >= 4)
+        assertTrue("Expected >= 10 transforms", transforms.size >= 10)
+        assertTrue("Expected >= 4 sinks", sinks.size >= 4)
+        assertEquals(defs.size, sources.size + transforms.size + sinks.size)
 
-        // Verify all 3 tenon shapes exist and partition all 18 cards
+        // Verify all 3 tenon shapes exist and partition all catalog cards
         assertEquals(3, PortType.entries.size)
         val byTable = CardCatalog.byTenonGroup(PortType.TABLE)
         val byImage = CardCatalog.byTenonGroup(PortType.IMAGE)
@@ -48,13 +49,14 @@ class SunMaoV2GraphTest {
         assertTrue(byTable.isNotEmpty())
         assertTrue(byImage.isNotEmpty())
         assertTrue(byNumber.isNotEmpty())
-        assertEquals(18, byTable.size + byImage.size + byNumber.size)
+        assertEquals(defs.size, byTable.size + byImage.size + byNumber.size)
 
         // Verify all 2-input merge cards expose 2 slots and 2 labels
         val twoInputs = defs.filter { it.isTwoInput }
-        assertEquals(
-            setOf(CardCatalog.XF_COMPARE, CardCatalog.XF_JOIN, CardCatalog.XF_BLEND),
-            twoInputs.map { it.id }.toSet(),
+        assertTrue(
+            twoInputs.map { it.id }.toSet().containsAll(
+                setOf(CardCatalog.XF_COMPARE, CardCatalog.XF_JOIN, CardCatalog.XF_BLEND),
+            ),
         )
         for (def in twoInputs) {
             assertEquals(2, def.inputPorts.size)
@@ -62,12 +64,12 @@ class SunMaoV2GraphTest {
         }
     }
 
-    // ---- Gate 2: Full 18 x 18 = 324 (+ slot 1) connection legality matrix ----
+    // ---- Gate 2: Full N x N (+ slot 1) connection legality matrix ----
 
     @Test
     fun full18x18ConnectionLegalityMatrix() {
         val defs = CardCatalog.allDefinitions
-        assertEquals(18, defs.size)
+        assertTrue(defs.size >= 18)
 
         var checkedPairs = 0
         var legalPairs = 0
@@ -132,7 +134,7 @@ class SunMaoV2GraphTest {
             }
         }
 
-        assertEquals(324, checkedPairs)
+        assertEquals(defs.size * defs.size, checkedPairs)
         assertTrue("Expected non-zero legal pairs", legalPairs > 0)
         assertTrue("Expected non-zero illegal pairs", illegalPairs > 0)
 
@@ -257,7 +259,7 @@ class SunMaoV2GraphTest {
         val joinedGrouped = g.outputOf("join") as DataValue.Table
         assertEquals(listOf("分类", "金额"), joinedGrouped.columns)
         val woodRow = joinedGrouped.rows.first { it["分类"] == "木材" }
-        assertEquals("275", woodRow["金额"]) // 花梨木 180 + 雪松方 95
+        assertEquals("275", woodRow["金额"]) // 花梨木 180 + 老杉方 95
 
         // Scale + FX + Compare + Gauge + Chime
         g.addCard(CardCatalog.byId(CardCatalog.SRC_DIAL)!!, "da", initialParam = 50.0)
@@ -380,16 +382,16 @@ class SunMaoV2GraphTest {
         assertEquals(-40.0, (g.outputOf("gauge") as DataValue.NumberVal).value, 1e-6)
     }
 
-    // ---- Gate 5: All 12 Apprentice Blueprints solvability & 18-card unlock progression ----
+    // ---- Gate 5: All Apprentice Blueprints solvability & full catalog unlock progression ----
 
     @Test
     fun allTwelveApprenticeBlueprintsSolvableAndUnlockAll18Cards() {
         val bps = ApprenticeBlueprints.blueprints
-        assertEquals(12, bps.size)
-        assertEquals((1..12).toList(), bps.map { it.index })
-        assertEquals(12, bps.map { it.id }.toSet().size)
+        assertTrue("Expected at least 12 built-in blueprints", bps.size >= 12)
+        assertEquals((1..bps.size).toList(), bps.map { it.index })
+        assertEquals(bps.size, bps.map { it.id }.toSet().size)
 
-        // Verify union of starterUnlockedCardIds + all taughtCardIds == all 18 cards
+        // Verify union of starterUnlockedCardIds + all taughtCardIds == all catalog cards
         val unlocked = ApprenticeBlueprints.starterUnlockedCardIds.toMutableSet()
         val seenCardDefs = HashSet<String>()
 
@@ -424,9 +426,9 @@ class SunMaoV2GraphTest {
             unlocked.add(bp.taughtCardId)
         }
 
-        val all18 = CardCatalog.allDefinitions.map { it.id }.toSet()
-        assertEquals("Completing 12 blueprints must unlock all 18 cards", all18, unlocked)
-        assertEquals("All 18 cards must appear across the 12 blueprints", all18, seenCardDefs)
+        val allCards = CardCatalog.allDefinitions.map { it.id }.toSet()
+        assertEquals("Completing all blueprints must unlock all catalog cards", allCards, unlocked)
+        assertEquals("All catalog cards must appear across blueprints", allCards, seenCardDefs)
 
         // Also verify Blueprint 1 works when player spawns a fresh card with auto-generated ID
         val bp1 = ApprenticeBlueprints.byIndex(1)
@@ -724,7 +726,8 @@ class SunMaoV2GraphTest {
                 "chime_bar" to SavedWidgetPose("chime_bar", 0.0f, 1.10f, -0.88f, -25f, 0.85f, rng.nextBoolean()),
             )
 
-            val completedBps = (1..rng.nextInt(1, 13)).filter { rng.nextBoolean() }.toSet()
+            val bpCount = ApprenticeBlueprints.blueprints.size
+            val completedBps = (1..rng.nextInt(1, bpCount + 1)).filter { rng.nextBoolean() }.toSet()
             val unlocked = ApprenticeBlueprints.starterUnlockedCardIds.toMutableSet()
             for (bpIdx in completedBps) {
                 unlocked.add(ApprenticeBlueprints.byIndex(bpIdx).taughtCardId)
@@ -734,7 +737,7 @@ class SunMaoV2GraphTest {
                 graph = g1,
                 cardPoses = cardPoses,
                 widgetPoses = widgetPoses,
-                activeBlueprintIndex = rng.nextInt(1, 13),
+                activeBlueprintIndex = rng.nextInt(1, bpCount + 1),
                 completedBlueprints = completedBps,
                 unlockedCardIds = unlocked,
                 unlockAllMode = rng.nextBoolean(),

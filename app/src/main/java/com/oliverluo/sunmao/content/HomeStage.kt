@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.IntSize
 import com.oliverluo.spatialkit.PanelRig
 import com.oliverluo.spatialkit.SpatialTickSystem
 import com.oliverluo.sunmao.graph.ApprenticeBlueprints
+import com.oliverluo.sunmao.graph.CardCatalog
 import com.oliverluo.sunmao.scene.CARD_HEIGHT_M
 import com.oliverluo.sunmao.scene.CARD_WIDTH_M
 import com.oliverluo.sunmao.scene.MAX_CARD_SLOTS
@@ -241,7 +242,7 @@ fun HomeStage() {
                     position = Vector3(0f, 1.48f, -0.98f)
                     eulerAngles = EulerAngles(-8f, 0f, 0f)
                 }
-                components.set(AccessibilityComponent("木工工具箱", "按方榫菱榫圆榫分类的18张卡片"))
+                components.set(AccessibilityComponent("木工工具箱", "按方榫菱榫圆榫分类的${CardCatalog.allDefinitions.size}张卡片"))
                 enabled = false
                 root.addChild(this)
             }
