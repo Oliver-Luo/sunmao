@@ -7,13 +7,23 @@ import com.oliverluo.spatialkit.SpatialProbe
 import com.oliverluo.sunmao.graph.GraphEdge
 import com.oliverluo.sunmao.graph.PortType
 import com.pico.spatial.core.ecs.AccessibilityComponent
+import com.pico.spatial.core.ecs.BoundingBox
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.ModelEntity
 import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.resource.BlendingMode
+import com.pico.spatial.core.ecs.resource.Material
+import com.pico.spatial.core.ecs.resource.MeshIndexSizeType
 import com.pico.spatial.core.ecs.resource.MeshResource
+import com.pico.spatial.core.ecs.resource.MeshVertexAttribute
+import com.pico.spatial.core.ecs.resource.MeshVertexAttributeType
 import com.pico.spatial.core.ecs.resource.PhysicallyBasedMaterial
+import com.pico.spatial.core.ecs.resource.PrimitiveType
+import com.pico.spatial.core.ecs.resource.RawMesh
+import com.pico.spatial.core.ecs.resource.RawMeshDescriptorBuilder
+import com.pico.spatial.core.ecs.resource.RawMeshStreamAttribute
+import com.pico.spatial.core.ecs.resource.RawMeshStreamLayout
 import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.EulerAngles
@@ -23,13 +33,13 @@ import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.sin
 
-const val CARD_WIDTH_M: Float = 0.27f
-const val CARD_HEIGHT_M: Float = 0.21f
+const val CARD_WIDTH_M: Float = 0.33f
+const val CARD_HEIGHT_M: Float = 0.26f
 const val MAX_CARD_SLOTS: Int = 12
 const val CONDUIT_POOL_CAPACITY: Int = 84
 const val PULSE_BEAD_POOL_CAPACITY: Int = 24
 const val SNAP_SPARK_POOL_CAPACITY: Int = 12
-const val TWO_INPUT_SLOT_OFFSET_Y: Float = 0.048f
+const val TWO_INPUT_SLOT_OFFSET_Y: Float = 0.060f
 const val LUBAN_HERO_SCALE: Float = 2.6f
 const val PLINTH_TOP_Y: Float = 1.060f
 const val LUBAN_HERO_WORLD_Y: Float = 1.265f
@@ -88,8 +98,10 @@ class SunMao3DScene(
     private var snapSparkPool: EntityPool? = null
     private var luBanRig: LuBanBurrRig? = null
 
-    // Shared runtime-swapped luminous materials; closed in dispose()
+    // Shared runtime-swapped luminous materials & batched static meshes; closed in dispose()
     private val activeTypeMaterials = HashMap<PortType, UnlitMaterial>()
+    private val ownedStaticMeshes = ArrayList<MeshResource>(4)
+    private val ownedStaticMaterials = ArrayList<Material>(12)
     private var sparkGoldMat: UnlitMaterial? = null
     private var sparkAmberMat: UnlitMaterial? = null
     private val activeConduits = ArrayList<Entity>(CONDUIT_POOL_CAPACITY)
@@ -405,32 +417,10 @@ class SunMao3DScene(
         }
 
         // ---- Hero-Scale 3D Interlocking Lu Ban Lock + Floor-Grounded Carved Walnut Display Plinth ----
-        val burrBarX = MeshResource.createBox(Vector3(0.132f, 0.025f, 0.025f), cornerRadius = 0.003f)
-        val burrBarY = MeshResource.createBox(Vector3(0.025f, 0.132f, 0.025f), cornerRadius = 0.003f)
-        val burrBarZ = MeshResource.createBox(Vector3(0.025f, 0.025f, 0.132f), cornerRadius = 0.003f)
-        val burrInlayX = MeshResource.createBox(Vector3(0.136f, 0.007f, 0.027f), cornerRadius = 0.001f)
-        val burrInlayY = MeshResource.createBox(Vector3(0.007f, 0.136f, 0.027f), cornerRadius = 0.001f)
-        val burrInlayZ = MeshResource.createBox(Vector3(0.027f, 0.007f, 0.136f), cornerRadius = 0.001f)
-        val endCapX = MeshResource.createBox(Vector3(0.009f, 0.020f, 0.020f), cornerRadius = 0.002f)
-        val endCapY = MeshResource.createBox(Vector3(0.020f, 0.009f, 0.020f), cornerRadius = 0.002f)
-        val endCapZ = MeshResource.createBox(Vector3(0.020f, 0.020f, 0.009f), cornerRadius = 0.002f)
+        // Batched into multi-submesh RawMesh resources:
+        // - WalnutDisplayPlinth: 25 static boxes -> 1 multi-material ModelEntity (-24 entities)
+        // - 6 Lu Ban Burr bars: 24 boxes + 6 wrappers -> 6 single multi-material ModelEntities (-24 ECS entities)
         val lockHeartMesh = MeshResource.createBox(Vector3(0.048f, 0.048f, 0.048f), cornerRadius = 0.007f)
-
-        // Carved Walnut Display Plinth Meshes (grounded flush at y = 0.000m, rising to PLINTH_TOP_Y = 1.060m)
-        val plinthSkirtMesh = MeshResource.createBox(Vector3(0.42f, 0.012f, 0.42f), cornerRadius = 0.003f)
-        val plinthBaseTierMesh = MeshResource.createBox(Vector3(0.38f, 0.060f, 0.38f), cornerRadius = 0.005f)
-        val plinthBaseBrassMesh = MeshResource.createBox(Vector3(0.348f, 0.014f, 0.348f), cornerRadius = 0.002f)
-        val plinthStepMesh = MeshResource.createBox(Vector3(0.32f, 0.046f, 0.32f), cornerRadius = 0.004f)
-        val plinthColumnCoreMesh = MeshResource.createBox(Vector3(0.24f, 0.780f, 0.24f), cornerRadius = 0.004f)
-        val plinthPilasterMesh = MeshResource.createBox(Vector3(0.036f, 0.782f, 0.036f), cornerRadius = 0.004f)
-        val plinthBrassStripMesh = MeshResource.createBox(Vector3(0.011f, 0.720f, 0.011f), cornerRadius = 0.002f)
-        val plinthJoineryTieMesh = MeshResource.createBox(Vector3(0.284f, 0.024f, 0.284f), cornerRadius = 0.003f)
-        val plinthCapitalMesh = MeshResource.createBox(Vector3(0.36f, 0.110f, 0.36f), cornerRadius = 0.005f)
-        val plinthCapitalBrassMesh = MeshResource.createBox(Vector3(0.372f, 0.012f, 0.372f), cornerRadius = 0.002f)
-        val plinthTopDeckMesh = MeshResource.createBox(Vector3(0.42f, 0.042f, 0.42f), cornerRadius = 0.006f)
-        val plinthBrassRimMesh = MeshResource.createBox(Vector3(0.354f, 0.006f, 0.354f), cornerRadius = 0.002f)
-        val plinthInlayPadMesh = MeshResource.createBox(Vector3(0.336f, 0.005f, 0.336f), cornerRadius = 0.003f)
-        val plinthDovetailKeyMesh = MeshResource.createBox(Vector3(0.026f, 0.018f, 0.010f), cornerRadius = 0.002f)
         // Subtle tight contact shadow plane resting flush ON the plinth top deck (zero mid-air floating blob)
         val topContactShadowMesh = MeshResource.createCylinder(height = 0.0016f, radius = 0.120f)
 
@@ -482,83 +472,24 @@ class SunMao3DScene(
             enabled = false
         }
 
-        // Pre-allocated Floor-Grounded Carved Walnut Display Plinth (y = 0.000m .. 1.060m)
+        // 1. Batched Floor-Grounded Carved Walnut Display Plinth (y = 0.000m .. 1.060m, 1 ModelEntity!)
+        val plinthBatchMesh = createBatchedMeshResource(
+            batch = StaticBoxBatchBuilder.buildWalnutPlinthBatch(),
+            meshName = "WalnutDisplayPlinthBatched",
+        )
+        val plinthMaterials = arrayOf<Material>(
+            deepWalnutMat,
+            brushedBrassMat,
+            rosewoodMat,
+            ebonyDeckMat,
+            cedarMat,
+        )
         val plinthRoot = Entity().apply {
             setName("WalnutDisplayPlinth")
             components.set(AccessibilityComponent("胡桃木展台", "胡桃木束铜落地展台与六柱鲁班锁意象木榫核"))
             enabled = false
-
-            // 1. Floor-flush ebony-walnut foot skirt (y = 0.000..0.012m -> zero floor gap from every angle)
-            addChild(ModelEntity(plinthSkirtMesh, ebonyDeckMat).apply {
-                components.get<TransformComponent>()?.position = Vector3(0f, 0.006f, 0f)
-            })
-            // 2. Wide tiered walnut base (y = 0.012..0.072m)
-            addChild(ModelEntity(plinthBaseTierMesh, deepWalnutMat).apply {
-                components.get<TransformComponent>()?.position = Vector3(0f, 0.042f, 0f)
-            })
-            // 3. Brushed-brass base collar band (y = 0.072..0.086m)
-            addChild(ModelEntity(plinthBaseBrassMesh, brushedBrassMat).apply {
-                components.get<TransformComponent>()?.position = Vector3(0f, 0.079f, 0f)
-            })
-            // 4. Lower stepped rosewood moulding (y = 0.086..0.132m)
-            addChild(ModelEntity(plinthStepMesh, rosewoodMat).apply {
-                components.get<TransformComponent>()?.position = Vector3(0f, 0.109f, 0f)
-            })
-            // 5. Central carved walnut pedestal shaft (y = 0.132..0.912m)
-            addChild(ModelEntity(plinthColumnCoreMesh, deepWalnutMat).apply {
-                components.get<TransformComponent>()?.position = Vector3(0f, 0.522f, 0f)
-            })
-            // 4 corner rosewood pilasters + vertical brass mortise inlay strips
-            val cornerOffsets = arrayOf(-0.118f to -0.118f, 0.118f to -0.118f, -0.118f to 0.118f, 0.118f to 0.118f)
-            for ((cx, cz) in cornerOffsets) {
-                addChild(ModelEntity(plinthPilasterMesh, rosewoodMat).apply {
-                    components.get<TransformComponent>()?.position = Vector3(cx, 0.522f, cz)
-                })
-                addChild(ModelEntity(plinthBrassStripMesh, brushedBrassMat).apply {
-                    components.get<TransformComponent>()?.position = Vector3(cx * 1.12f, 0.522f, cz * 1.12f)
-                })
-            }
-            // 2 horizontal dovetail joinery tie-rails along the column
-            addChild(ModelEntity(plinthJoineryTieMesh, cedarMat).apply {
-                components.get<TransformComponent>()?.position = Vector3(0f, 0.34f, 0f)
-            })
-            addChild(ModelEntity(plinthJoineryTieMesh, cedarMat).apply {
-                components.get<TransformComponent>()?.position = Vector3(0f, 0.69f, 0f)
-            })
-            // 6. Upper capital & nameplate apron (y = 0.910..1.020m) with twin brass trim collars + dovetail keys
-            addChild(ModelEntity(plinthCapitalBrassMesh, brushedBrassMat).apply {
-                components.get<TransformComponent>()?.position = Vector3(0f, 0.914f, 0f)
-            })
-            addChild(ModelEntity(plinthCapitalMesh, rosewoodMat).apply {
-                components.get<TransformComponent>()?.position = Vector3(0f, 0.965f, 0f)
-            })
-            addChild(ModelEntity(plinthCapitalBrassMesh, brushedBrassMat).apply {
-                components.get<TransformComponent>()?.position = Vector3(0f, 1.016f, 0f)
-            })
-            // Dovetail brass corner keys on left/right sides of the capital
-            for (sx in floatArrayOf(-0.182f, 0.182f)) {
-                addChild(ModelEntity(plinthDovetailKeyMesh, brushedBrassMat).apply {
-                    components.get<TransformComponent>()?.apply {
-                        position = Vector3(sx, 0.965f, 0.11f)
-                        eulerAngles = EulerAngles(0f, 90f, 0f)
-                    }
-                })
-                addChild(ModelEntity(plinthDovetailKeyMesh, brushedBrassMat).apply {
-                    components.get<TransformComponent>()?.apply {
-                        position = Vector3(sx, 0.965f, -0.11f)
-                        eulerAngles = EulerAngles(0f, 90f, 0f)
-                    }
-                })
-            }
-            // 7. Beveled walnut top display deck (y = 1.019..1.061m) + brass rim + recessed ebony inlay
-            addChild(ModelEntity(plinthTopDeckMesh, deepWalnutMat).apply {
-                components.get<TransformComponent>()?.position = Vector3(0f, 1.040f, 0f)
-            })
-            addChild(ModelEntity(plinthBrassRimMesh, brushedBrassMat).apply {
-                components.get<TransformComponent>()?.position = Vector3(0f, 1.061f, 0f)
-            })
-            addChild(ModelEntity(plinthInlayPadMesh, ebonyDeckMat).apply {
-                components.get<TransformComponent>()?.position = Vector3(0f, 1.062f, 0f)
+            addChild(ModelEntity(plinthBatchMesh, plinthMaterials).apply {
+                setName("WalnutPlinthBody")
             })
         }
 
@@ -569,47 +500,26 @@ class SunMao3DScene(
             enabled = false
         }
         plinthRoot.addChild(topContactShadow)
+
+        // 2. Batched 6-Bar Interlocking Lu Ban Lock (3 shared static meshes -> 6 single ModelEntities!)
+        val burrXMesh = createBatchedMeshResource(StaticBoxBatchBuilder.buildLuBanBurrBarBatch('X'), "LuBanBurrXBatched")
+        val burrYMesh = createBatchedMeshResource(StaticBoxBatchBuilder.buildLuBanBurrBarBatch('Y'), "LuBanBurrYBatched")
+        val burrZMesh = createBatchedMeshResource(StaticBoxBatchBuilder.buildLuBanBurrBarBatch('Z'), "LuBanBurrZBatched")
+
         val goldCapMat = pbrMats.getValue(PortType.TABLE)
         val cyanCapMat = pbrMats.getValue(PortType.NUMBER)
         val amethystCapMat = pbrMats.getValue(PortType.IMAGE)
 
-        fun buildBurrX(): Entity = Entity().apply {
-            addChild(ModelEntity(burrBarX, rosewoodMat))
-            addChild(ModelEntity(burrInlayX, coreGlowMats.getValue(PortType.TABLE)))
-            addChild(ModelEntity(endCapX, goldCapMat).apply {
-                components.get<TransformComponent>()?.position = Vector3(0.068f, 0f, 0f)
-            })
-            addChild(ModelEntity(endCapX, goldCapMat).apply {
-                components.get<TransformComponent>()?.position = Vector3(-0.068f, 0f, 0f)
-            })
-        }
-        fun buildBurrY(): Entity = Entity().apply {
-            addChild(ModelEntity(burrBarY, cedarMat))
-            addChild(ModelEntity(burrInlayY, coreGlowMats.getValue(PortType.NUMBER)))
-            addChild(ModelEntity(endCapY, cyanCapMat).apply {
-                components.get<TransformComponent>()?.position = Vector3(0f, 0.068f, 0f)
-            })
-            addChild(ModelEntity(endCapY, cyanCapMat).apply {
-                components.get<TransformComponent>()?.position = Vector3(0f, -0.068f, 0f)
-            })
-        }
-        fun buildBurrZ(): Entity = Entity().apply {
-            addChild(ModelEntity(burrBarZ, pearwoodMat))
-            addChild(ModelEntity(burrInlayZ, coreGlowMats.getValue(PortType.IMAGE)))
-            addChild(ModelEntity(endCapZ, amethystCapMat).apply {
-                components.get<TransformComponent>()?.position = Vector3(0f, 0f, 0.068f)
-            })
-            addChild(ModelEntity(endCapZ, amethystCapMat).apply {
-                components.get<TransformComponent>()?.position = Vector3(0f, 0f, -0.068f)
-            })
-        }
+        val burrXMats = arrayOf<Material>(rosewoodMat, coreGlowMats.getValue(PortType.TABLE), goldCapMat)
+        val burrYMats = arrayOf<Material>(cedarMat, coreGlowMats.getValue(PortType.NUMBER), cyanCapMat)
+        val burrZMats = arrayOf<Material>(pearwoodMat, coreGlowMats.getValue(PortType.IMAGE), amethystCapMat)
 
-        val xA = buildBurrX()
-        val xB = buildBurrX()
-        val yA = buildBurrY()
-        val yB = buildBurrY()
-        val zA = buildBurrZ()
-        val zB = buildBurrZ()
+        val xA = ModelEntity(burrXMesh, burrXMats).apply { setName("LuBanBurr_XA") }
+        val xB = ModelEntity(burrXMesh, burrXMats).apply { setName("LuBanBurr_XB") }
+        val yA = ModelEntity(burrYMesh, burrYMats).apply { setName("LuBanBurr_YA") }
+        val yB = ModelEntity(burrYMesh, burrYMats).apply { setName("LuBanBurr_YB") }
+        val zA = ModelEntity(burrZMesh, burrZMats).apply { setName("LuBanBurr_ZA") }
+        val zB = ModelEntity(burrZMesh, burrZMats).apply { setName("LuBanBurr_ZB") }
         val heart = ModelEntity(lockHeartMesh, heartMat)
         luBanRoot.addChild(xA)
         luBanRoot.addChild(xB)
@@ -622,7 +532,21 @@ class SunMao3DScene(
         root.addChild(luBanRoot)
         luBanRig = LuBanBurrRig(luBanRoot, plinthRoot, topContactShadow, xA, xB, yA, yB, zA, zB, heart)
 
-        // Release static meshes & PBR materials
+        // Retain batched meshes & their materials until dispose()
+        ownedStaticMeshes.add(plinthBatchMesh)
+        ownedStaticMeshes.add(burrXMesh)
+        ownedStaticMeshes.add(burrYMesh)
+        ownedStaticMeshes.add(burrZMesh)
+        ownedStaticMaterials.add(deepWalnutMat)
+        ownedStaticMaterials.add(brushedBrassMat)
+        ownedStaticMaterials.add(ebonyDeckMat)
+        ownedStaticMaterials.add(rosewoodMat)
+        ownedStaticMaterials.add(cedarMat)
+        ownedStaticMaterials.add(pearwoodMat)
+        ownedStaticMaterials.addAll(pbrMats.values)
+        ownedStaticMaterials.addAll(coreGlowMats.values)
+
+        // Release remaining one-shot primitive meshes & non-batched materials
         tableFlangeMesh.close()
         tableTenonMesh.close()
         tableInlayMesh.close()
@@ -639,43 +563,12 @@ class SunMao3DScene(
         numberSocketWellMesh.close()
         crimsonRingMesh.close()
         crimsonCoreMesh.close()
-        burrBarX.close()
-        burrBarY.close()
-        burrBarZ.close()
-        burrInlayX.close()
-        burrInlayY.close()
-        burrInlayZ.close()
-        endCapX.close()
-        endCapY.close()
-        endCapZ.close()
         lockHeartMesh.close()
-        plinthSkirtMesh.close()
-        plinthBaseTierMesh.close()
-        plinthBaseBrassMesh.close()
-        plinthStepMesh.close()
-        plinthColumnCoreMesh.close()
-        plinthPilasterMesh.close()
-        plinthBrassStripMesh.close()
-        plinthJoineryTieMesh.close()
-        plinthCapitalMesh.close()
-        plinthCapitalBrassMesh.close()
-        plinthTopDeckMesh.close()
-        plinthBrassRimMesh.close()
-        plinthInlayPadMesh.close()
-        plinthDovetailKeyMesh.close()
         topContactShadowMesh.close()
         obsidianRecessMat.close()
         crimsonMat.close()
-        deepWalnutMat.close()
-        brushedBrassMat.close()
-        ebonyDeckMat.close()
-        rosewoodMat.close()
-        cedarMat.close()
-        pearwoodMat.close()
         heartMat.close()
         topContactShadowMat.close()
-        pbrMats.values.forEach { it.close() }
-        coreGlowMats.values.forEach { it.close() }
 
         // Runtime-swapped luminous materials for conduits, pulse beads, and wood-dust snap sparks
         activeTypeMaterials.clear()
@@ -1242,6 +1135,82 @@ class SunMao3DScene(
         }
     }
 
+    private fun createBatchedMeshResource(batch: BatchedStaticBoxMesh, meshName: String): MeshResource {
+        val descriptor = RawMeshDescriptorBuilder().use { builder ->
+            builder
+                .streamLayout(
+                    RawMeshStreamLayout(
+                        bufferSlot = 0,
+                        baseOffset = 0,
+                        stride = StaticBoxBatchBuilder.VERTEX_STRIDE_BYTES,
+                    )
+                )
+                .streamAttribute(
+                    RawMeshStreamAttribute(
+                        attribute = MeshVertexAttribute.POSITION,
+                        valueType = MeshVertexAttributeType.FLOAT3,
+                        isNormalized = false,
+                        recordByteOffset = StaticBoxBatchBuilder.OFF_POS,
+                        streamLayoutIndex = 0,
+                    )
+                )
+                .streamAttribute(
+                    RawMeshStreamAttribute(
+                        attribute = MeshVertexAttribute.NORMAL,
+                        valueType = MeshVertexAttributeType.FLOAT3,
+                        isNormalized = false,
+                        recordByteOffset = StaticBoxBatchBuilder.OFF_NRM,
+                        streamLayoutIndex = 0,
+                    )
+                )
+                .streamAttribute(
+                    RawMeshStreamAttribute(
+                        attribute = MeshVertexAttribute.UV0,
+                        valueType = MeshVertexAttributeType.FLOAT2,
+                        isNormalized = false,
+                        recordByteOffset = StaticBoxBatchBuilder.OFF_UV0,
+                        streamLayoutIndex = 0,
+                    )
+                )
+                .streamAttribute(
+                    RawMeshStreamAttribute(
+                        attribute = MeshVertexAttribute.COLOR,
+                        valueType = MeshVertexAttributeType.FLOAT4,
+                        isNormalized = false,
+                        recordByteOffset = StaticBoxBatchBuilder.OFF_COL,
+                        streamLayoutIndex = 0,
+                    )
+                )
+                .vertexCount(batch.vertexCount)
+                .indexCount(batch.indexCount)
+                .indexType(MeshIndexSizeType.UNSIGNED_SHORT)
+                .isDynamic(false)
+                .boundingBox(
+                    BoundingBox(
+                        center = Vector3(batch.boundsCenterX, batch.boundsCenterY, batch.boundsCenterZ),
+                        halfExtent = Vector3(batch.boundsHalfX, batch.boundsHalfY, batch.boundsHalfZ),
+                    )
+                )
+            for (sub in batch.subMeshes) {
+                builder.addSubMesh(sub.indexOffset, sub.indexCount, sub.materialIndex, sub.name, PrimitiveType.TRIANGLES)
+            }
+            builder.build()
+        }
+        return descriptor.use { desc ->
+            RawMesh.create(desc).use { raw ->
+                raw.populateVertexBuffer(0) { buf ->
+                    batch.writeVerticesTo(buf)
+                    true
+                }
+                raw.populateIndicesBuffer { buf ->
+                    batch.writeIndicesTo(buf)
+                    true
+                }
+                MeshResource.createWithRawMesh(raw, meshName)
+            }
+        }
+    }
+
     fun dispose() {
         activeConduits.clear()
         activePulseBeads.clear()
@@ -1259,6 +1228,10 @@ class SunMao3DScene(
         rootEntity?.destroy(true)
         rootEntity = null
         for (i in 0 until MAX_CARD_SLOTS) slotConnectors[i] = null
+        ownedStaticMeshes.forEach { runCatching { it.close() } }
+        ownedStaticMeshes.clear()
+        ownedStaticMaterials.forEach { runCatching { it.close() } }
+        ownedStaticMaterials.clear()
         activeTypeMaterials.values.forEach { it.close() }
         activeTypeMaterials.clear()
         sparkGoldMat?.close()

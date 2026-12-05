@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -152,14 +154,14 @@ fun SunMaoCardView(
                 modifier = Modifier
                     .fillMaxSize()
                     .alpha(contentAlpha)
-                    .padding(start = 16.dp, end = 22.dp, top = 12.dp, bottom = 12.dp),
+                    .padding(start = 16.dp, end = 20.dp, top = 10.dp, bottom = 10.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                // Top grab bar (>= 6x3cm hit area) with warm walnut-and-brass header tint
+                // Top grab bar (48dp height for ergonomic gaze-pinch drag) with warm walnut-and-brass header tint
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(42.dp)
+                        .height(48.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(Color(0xFF5A371E).copy(alpha = 0.42f))
                         .border(
@@ -184,19 +186,20 @@ fun SunMaoCardView(
                                 },
                             )
                         }
-                        .padding(horizontal = 12.dp)
+                        .padding(start = 12.dp, end = 4.dp)
                         .semantics { contentDescription = "拖动卡片 ${state.title}" },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f, fill = false),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Box(
                             modifier = Modifier
                                 .width(4.dp)
-                                .height(18.dp)
+                                .height(22.dp)
                                 .clip(RoundedCornerShape(2.dp))
                                 .background(
                                     if (state.isStale) SpatialGlassPalette.CrimsonAlert
@@ -206,7 +209,7 @@ fun SunMaoCardView(
                         Text(
                             text = state.title,
                             style = PicoTheme.typography.titleMedium.copy(
-                                fontSize = 18.sp,
+                                fontSize = 22.sp,
                                 fontWeight = FontWeight.SemiBold,
                             ),
                             color = SpatialGlassPalette.TextPrimary,
@@ -222,45 +225,55 @@ fun SunMaoCardView(
                         if (state.isStale) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(SpatialGlassPalette.CrimsonAlert.copy(alpha = 0.30f))
-                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(SpatialGlassPalette.CrimsonAlert.copy(alpha = 0.32f))
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
                             ) {
                                 Text(
                                     text = "待连接",
-                                    style = PicoTheme.typography.labelMedium.copy(fontSize = 14.sp),
+                                    style = PicoTheme.typography.labelMedium.copy(
+                                        fontSize = 17.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    ),
                                     color = Color.White,
+                                    maxLines = 1,
                                 )
                             }
                         } else if (state.isCompound) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(10.dp))
                                     .background(MiterJoineryGold.copy(alpha = 0.28f))
-                                    .border(1.dp, MiterJoineryGold.copy(alpha = 0.80f), RoundedCornerShape(8.dp))
-                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                                    .border(1.dp, MiterJoineryGold.copy(alpha = 0.80f), RoundedCornerShape(10.dp))
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
                             ) {
                                 Text(
                                     text = "鲁班块",
                                     style = PicoTheme.typography.labelMedium.copy(
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 17.sp,
+                                        fontWeight = FontWeight.Medium,
                                     ),
                                     color = Color(0xFFFFE5A3),
+                                    maxLines = 1,
                                 )
                             }
                         } else if (state.paramLabel != null && state.definitionId != CardCatalog.SRC_DIAL) {
                             Box(
                                 modifier = Modifier
+                                    .heightIn(min = 44.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(Color.White.copy(alpha = 0.16f))
+                                    .background(Color.White.copy(alpha = 0.18f))
                                     .clickable { onCycleParam() }
-                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    .padding(horizontal = 14.dp, vertical = 8.dp)
                                     .semantics { contentDescription = "调节 ${state.title}" },
+                                contentAlignment = Alignment.Center,
                             ) {
                                 Text(
                                     text = state.paramLabel,
-                                    style = PicoTheme.typography.labelMedium.copy(fontSize = 14.sp),
+                                    style = PicoTheme.typography.labelMedium.copy(
+                                        fontSize = 17.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    ),
                                     color = Color.White,
                                     maxLines = 1,
                                 )
@@ -269,7 +282,7 @@ fun SunMaoCardView(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
 
                 // Main Content Area (with optional left A/B labels for 2-input DAG merge cards)
                 Row(
@@ -329,13 +342,13 @@ fun SunMaoCardView(
 private fun PortSlotTag(label: String) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(Color.White.copy(alpha = 0.14f))
-            .padding(horizontal = 6.dp, vertical = 3.dp),
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color.White.copy(alpha = 0.16f))
+            .padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
         Text(
             text = label,
-            style = PicoTheme.typography.labelMedium.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+            style = PicoTheme.typography.labelMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.Medium),
             color = Color.White,
         )
     }
@@ -355,7 +368,7 @@ private fun HandDialSourceVisual(
     ) {
         Box(
             modifier = Modifier
-                .size(118.dp)
+                .size(148.dp)
                 .pointerInput(Unit) {
                     detectDragGestures { change, dragAmount ->
                         change.consume()
@@ -367,7 +380,7 @@ private fun HandDialSourceVisual(
             contentAlignment = Alignment.Center,
         ) {
             Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
-                val stroke = 10f
+                val stroke = 11f
                 val arcSize = Size(size.width - stroke, size.height - stroke)
                 val topLeft = Offset(stroke * 0.5f, stroke * 0.5f)
                 drawArc(
@@ -395,12 +408,12 @@ private fun HandDialSourceVisual(
                     c.x + (cos(angleRad) * r).toFloat(),
                     c.y + (sin(angleRad) * r).toFloat(),
                 )
-                drawCircle(color = SpatialGlassPalette.BlueGlow, radius = 7f, center = tip)
+                drawCircle(color = SpatialGlassPalette.BlueGlow, radius = 8f, center = tip)
             }
             Text(
                 text = value.toInt().toString(),
                 style = PicoTheme.typography.headlineLarge.copy(
-                    fontSize = 36.sp,
+                    fontSize = 42.sp,
                     fontWeight = FontWeight.Bold,
                 ),
                 color = SpatialGlassPalette.TextPrimary,
@@ -409,7 +422,7 @@ private fun HandDialSourceVisual(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
         ) {
             SmallStepPill(label = "−5", desc = "旋钮减5") { onAdjust(-5.0) }
             SmallStepPill(label = "+5", desc = "旋钮加5") { onAdjust(5.0) }
@@ -437,17 +450,18 @@ private fun LiveClockSourceVisual(
         Text(
             text = valText,
             style = PicoTheme.typography.displaySmall.copy(
-                fontSize = 42.sp,
+                fontSize = 46.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace,
             ),
             color = SpatialGlassPalette.BlueGlow,
         )
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = "%02d:%02d:%02d · 运行中".format(hh, mm, ss),
             style = PicoTheme.typography.bodyMedium.copy(
-                fontSize = 14.sp,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Medium,
                 fontFamily = FontFamily.Monospace,
             ),
             color = SpatialGlassPalette.TextPrimary,
@@ -472,18 +486,18 @@ private fun PomodoroTimerSourceVisual(
         verticalArrangement = Arrangement.SpaceBetween,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = "%02d:%02d".format(mm, ss),
             style = PicoTheme.typography.displaySmall.copy(
-                fontSize = 42.sp,
+                fontSize = 48.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace,
             ),
             color = if (isRunning) SpatialGlassPalette.GoldTenon else SpatialGlassPalette.TextPrimary,
         )
         Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SmallStepPill(
@@ -496,7 +510,7 @@ private fun PomodoroTimerSourceVisual(
     }
 }
 
-/** 4. 5-Row Editable Table Source: warm cream thermal paper with inline -/+ row controls! */
+/** 4. 5-Row Editable Table Source: warm cream thermal paper with ergonomic 48dp -/+ touch targets! */
 @Composable
 private fun EditableTableSourceVisual(
     rows: List<EditableTableRow>,
@@ -521,23 +535,25 @@ private fun EditableTableSourceVisual(
             .fillMaxSize()
             .clip(RoundedCornerShape(14.dp))
             .background(SpatialGlassPalette.ThermalPaper)
-            .padding(start = 12.dp, end = 22.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             activeRows.take(5).forEachIndexed { idx, row ->
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = row.item,
                         style = PicoTheme.typography.bodyMedium.copy(
-                            fontSize = 14.sp,
+                            fontSize = 17.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Medium,
                         ),
@@ -548,17 +564,18 @@ private fun EditableTableSourceVisual(
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         PaperEditChip(text = "−", desc = "减少${row.item}") { onAdjustRow(idx, -10.0) }
                         Text(
                             text = "¥${row.amount.toInt()}",
                             style = PicoTheme.typography.bodyMedium.copy(
-                                fontSize = 14.sp,
+                                fontSize = 17.sp,
                                 fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                             ),
                             color = SpatialGlassPalette.ThermalInk,
+                            maxLines = 1,
                         )
                         PaperEditChip(text = "+", desc = "增加${row.item}") { onAdjustRow(idx, 10.0) }
                     }
@@ -573,27 +590,31 @@ private fun EditableTableSourceVisual(
                     .height(1.dp)
                     .background(SpatialGlassPalette.ThermalInk.copy(alpha = 0.24f)),
             )
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(3.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = "可编辑 ${activeRows.size} 行",
                     style = PicoTheme.typography.labelMedium.copy(
-                        fontSize = 14.sp,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Medium,
                         fontFamily = FontFamily.Monospace,
                     ),
-                    color = SpatialGlassPalette.ThermalInk.copy(alpha = 0.72f),
+                    color = SpatialGlassPalette.ThermalInk.copy(alpha = 0.78f),
+                    maxLines = 1,
                 )
                 Text(
                     text = "合计 ¥${formatCleanNumber(total)}",
                     style = PicoTheme.typography.titleSmall.copy(
-                        fontSize = 15.sp,
+                        fontSize = 18.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
                     ),
                     color = SpatialGlassPalette.ThermalInk,
+                    maxLines = 1,
                 )
             }
         }
@@ -602,20 +623,29 @@ private fun EditableTableSourceVisual(
 
 @Composable
 private fun PaperEditChip(text: String, desc: String, onClick: () -> Unit) {
+    // 48x48dp touch target wrapping a 44x44dp visual chip so 5 rows fit cleanly with zero dead gap
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(SpatialGlassPalette.ThermalInk.copy(alpha = 0.12f))
+            .size(48.dp)
             .clickable { onClick() }
-            .padding(horizontal = 7.dp, vertical = 1.dp)
+            .padding(2.dp)
             .semantics { contentDescription = desc },
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = text,
-            style = PicoTheme.typography.labelMedium.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold),
-            color = SpatialGlassPalette.ThermalInk,
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(8.dp))
+                .background(SpatialGlassPalette.ThermalInk.copy(alpha = 0.14f))
+                .border(1.dp, SpatialGlassPalette.ThermalInk.copy(alpha = 0.24f), RoundedCornerShape(8.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = text,
+                style = PicoTheme.typography.titleMedium.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
+                color = SpatialGlassPalette.ThermalInk,
+            )
+        }
     }
 }
 
@@ -623,17 +653,20 @@ private fun PaperEditChip(text: String, desc: String, onClick: () -> Unit) {
 private fun SmallStepPill(label: String, desc: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color.White.copy(alpha = 0.18f))
+            .defaultMinSize(minWidth = 88.dp, minHeight = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White.copy(alpha = 0.20f))
+            .border(1.dp, Color.White.copy(alpha = 0.26f), RoundedCornerShape(12.dp))
             .clickable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 6.dp)
+            .padding(horizontal = 18.dp, vertical = 10.dp)
             .semantics { contentDescription = desc },
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
-            style = PicoTheme.typography.labelLarge.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+            style = PicoTheme.typography.labelLarge.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
             color = Color.White,
+            maxLines = 1,
         )
     }
 }
@@ -669,25 +702,28 @@ private fun FilterTableVisual(table: DataValue.Table) {
     val keptSum = table.rows.sumOf { it[vCol]?.toDoubleOrNull() ?: 0.0 }
 
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             for (row in table.rows.take(4)) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(7.dp))
+                        .clip(RoundedCornerShape(8.dp))
                         .background(Color.White.copy(alpha = 0.10f))
-                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(SpatialGlassPalette.GoldTenon))
+                        Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(SpatialGlassPalette.GoldTenon))
                         Text(
                             text = row[lCol].orEmpty(),
-                            style = PicoTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                            style = PicoTheme.typography.bodyMedium.copy(
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Medium,
+                            ),
                             color = SpatialGlassPalette.TextPrimary,
                             maxLines = 1,
                         )
@@ -695,7 +731,7 @@ private fun FilterTableVisual(table: DataValue.Table) {
                     Text(
                         text = "¥${row[vCol].orEmpty()}",
                         style = PicoTheme.typography.bodyMedium.copy(
-                            fontSize = 14.sp,
+                            fontSize = 17.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.SemiBold,
                         ),
@@ -705,26 +741,27 @@ private fun FilterTableVisual(table: DataValue.Table) {
             }
             for (row in table.filteredOutRows.take(2)) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 1.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
                         text = row[lCol].orEmpty(),
                         style = PicoTheme.typography.bodyMedium.copy(
-                            fontSize = 14.sp,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Medium,
                             textDecoration = TextDecoration.LineThrough,
                         ),
-                        color = Color.White.copy(alpha = 0.34f),
+                        color = Color.White.copy(alpha = 0.42f),
                         maxLines = 1,
                     )
                     Text(
                         text = "¥${row[vCol].orEmpty()}",
                         style = PicoTheme.typography.bodyMedium.copy(
-                            fontSize = 14.sp,
+                            fontSize = 17.sp,
                             fontFamily = FontFamily.Monospace,
                             textDecoration = TextDecoration.LineThrough,
                         ),
-                        color = Color.White.copy(alpha = 0.34f),
+                        color = Color.White.copy(alpha = 0.42f),
                     )
                 }
             }
@@ -732,12 +769,15 @@ private fun FilterTableVisual(table: DataValue.Table) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(
                 text = "留 ${table.rows.size} · 筛 ${table.filteredOutRows.size}",
-                style = PicoTheme.typography.labelMedium.copy(fontSize = 14.sp),
+                style = PicoTheme.typography.labelMedium.copy(
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
                 color = SpatialGlassPalette.TextSecondary,
             )
             Text(
                 text = "¥${formatCleanNumber(keptSum)}",
-                style = PicoTheme.typography.titleSmall.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
+                style = PicoTheme.typography.titleSmall.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
                 color = SpatialGlassPalette.GoldTenon,
             )
         }
@@ -751,19 +791,22 @@ private fun CompactTableVisual(table: DataValue.Table) {
     val sum = table.rows.sumOf { it[vCol]?.toDoubleOrNull() ?: 0.0 }
 
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             for (row in table.rows.take(4)) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(Color.White.copy(alpha = 0.09f))
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                        .background(Color.White.copy(alpha = 0.10f))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
                         text = row[lCol].orEmpty(),
-                        style = PicoTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                        style = PicoTheme.typography.bodyMedium.copy(
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
                         color = SpatialGlassPalette.TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -771,7 +814,7 @@ private fun CompactTableVisual(table: DataValue.Table) {
                     Text(
                         text = "¥${row[vCol].orEmpty()}",
                         style = PicoTheme.typography.bodyMedium.copy(
-                            fontSize = 14.sp,
+                            fontSize = 17.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.SemiBold,
                         ),
@@ -783,12 +826,15 @@ private fun CompactTableVisual(table: DataValue.Table) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(
                 text = "共 ${table.rows.size} 条",
-                style = PicoTheme.typography.labelMedium.copy(fontSize = 14.sp),
+                style = PicoTheme.typography.labelMedium.copy(
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
                 color = SpatialGlassPalette.TextSecondary,
             )
             Text(
                 text = "¥${formatCleanNumber(sum)}",
-                style = PicoTheme.typography.titleSmall.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
+                style = PicoTheme.typography.titleSmall.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
                 color = SpatialGlassPalette.TextPrimary,
             )
         }
@@ -813,17 +859,20 @@ private fun NumberReadoutVisual(
         Text(
             text = primaryText,
             style = PicoTheme.typography.displaySmall.copy(
-                fontSize = 42.sp,
+                fontSize = 46.sp,
                 fontWeight = FontWeight.Bold,
             ),
             color = if (isChimeNote) SpatialGlassPalette.GoldTenon else SpatialGlassPalette.TextPrimary,
             maxLines = 1,
         )
         if (number.label.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = number.label,
-                style = PicoTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                style = PicoTheme.typography.bodyMedium.copy(
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
                 color = SpatialGlassPalette.TextSecondary,
                 maxLines = 1,
             )
@@ -873,10 +922,13 @@ private fun ImagePreviewVisual(image: DataValue.ImageVal, isStale: Boolean) {
             }
             if (isEmpty()) append("实时纹样")
         }
-        Spacer(modifier = Modifier.height(5.dp))
+        Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = caption,
-            style = PicoTheme.typography.labelMedium.copy(fontSize = 14.sp),
+            style = PicoTheme.typography.labelMedium.copy(
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Medium,
+            ),
             color = SpatialGlassPalette.TextPrimary,
             maxLines = 1,
         )
@@ -897,7 +949,7 @@ private fun StatusPlaceholderVisual(label: String, isStale: Boolean) {
     ) {
         Text(
             text = label,
-            style = PicoTheme.typography.titleSmall.copy(fontSize = 15.sp),
+            style = PicoTheme.typography.titleSmall.copy(fontSize = 18.sp, fontWeight = FontWeight.Medium),
             color = if (isStale) SpatialGlassPalette.CrimsonAlert else SpatialGlassPalette.TextPrimary,
         )
     }

@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -25,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oliverluo.spatialkit.GlassPanelFrame
@@ -67,7 +70,7 @@ fun ToolChestDrawerView(
             highlightAccent = null,
         ) {
             Column(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp),
+                modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 // Header row with 1-tap Living-Room Templates (<= 2 pinches from launch!)
@@ -79,12 +82,16 @@ fun ToolChestDrawerView(
                     Text(
                         text = "木工工具箱 · $unlockedCount / ${CardCatalog.allDefinitions.size} 卡",
                         style = PicoTheme.typography.titleMedium.copy(
-                            fontSize = 17.sp,
+                            fontSize = 21.sp,
                             fontWeight = FontWeight.SemiBold,
                         ),
                         color = SpatialGlassPalette.TextPrimary,
+                        maxLines = 1,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         DrawerActionPill(
                             label = "个人预算仪",
                             desc = "加载个人预算仪",
@@ -105,27 +112,34 @@ fun ToolChestDrawerView(
                         )
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color.White.copy(alpha = 0.14f))
+                                .heightIn(min = 46.dp)
+                                .widthIn(min = 76.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.White.copy(alpha = 0.16f))
                                 .clickable { onClose() }
-                                .padding(horizontal = 11.dp, vertical = 5.dp)
+                                .padding(horizontal = 16.dp, vertical = 10.dp)
                                 .semantics { contentDescription = "关闭工具箱" },
+                            contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = "收起",
-                                style = PicoTheme.typography.labelLarge.copy(fontSize = 14.sp),
+                                style = PicoTheme.typography.labelLarge.copy(
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
                                 color = Color.White,
+                                maxLines = 1,
                             )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(7.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 // 3-Column Tenon-Sorted Card Chest (Square Gold / Diamond Amethyst / Round Cyan)
                 Row(
                     modifier = Modifier.fillMaxWidth().weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     TenonDrawerColumn(
                         title = "■ 方榫 · 表格",
@@ -149,25 +163,25 @@ fun ToolChestDrawerView(
                         cards = CardCatalog.byTenonGroup(PortType.NUMBER),
                         state = state,
                         onSpawnCard = onSpawnCard,
-                        modifier = Modifier.weight(1.35f),
+                        modifier = Modifier.weight(1.30f),
                     )
                 }
 
                 // Saved 1-Level Reusable Lu Ban Compound Blocks Shelf
                 if (state.savedCompoundCards.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             text = "已存鲁班块:",
                             style = PicoTheme.typography.labelLarge.copy(
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Medium,
                             ),
                             color = SpatialGlassPalette.GoldTenon,
                         )
@@ -179,65 +193,75 @@ fun ToolChestDrawerView(
                             }
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(accent.copy(alpha = 0.22f))
-                                    .border(1.2.dp, accent, RoundedCornerShape(10.dp))
+                                    .heightIn(min = 44.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(accent.copy(alpha = 0.24f))
+                                    .border(1.2.dp, accent, RoundedCornerShape(12.dp))
                                     .clickable { onSpawnCompoundCard(spec.id) }
-                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    .padding(horizontal = 14.dp, vertical = 8.dp)
                                     .semantics { contentDescription = "取出鲁班块 ${spec.title}" },
+                                contentAlignment = Alignment.Center,
                             ) {
                                 Text(
                                     text = "${spec.title} [${spec.portSignatureZh()}]",
                                     style = PicoTheme.typography.labelMedium.copy(
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 17.sp,
+                                        fontWeight = FontWeight.Medium,
                                     ),
                                     color = Color.White,
+                                    maxLines = 1,
                                 )
                             }
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 // Progressive Apprentice Blueprints Selector Strip
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = "学徒图谱:",
-                        style = PicoTheme.typography.labelLarge.copy(fontSize = 14.sp),
+                        style = PicoTheme.typography.labelLarge.copy(
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
                         color = SpatialGlassPalette.TextSecondary,
                     )
                     for (bp in ApprenticeBlueprints.blueprints) {
                         val isActive = bp.index == state.activeBlueprintIndex
                         val isDone = bp.index in state.completedBlueprints
                         val bg = when {
-                            isActive -> Color.White.copy(alpha = 0.92f)
-                            isDone -> SpatialGlassPalette.GoldTenon.copy(alpha = 0.24f)
-                            else -> Color.White.copy(alpha = 0.12f)
+                            isActive -> Color.White.copy(alpha = 0.94f)
+                            isDone -> SpatialGlassPalette.GoldTenon.copy(alpha = 0.26f)
+                            else -> Color.White.copy(alpha = 0.14f)
                         }
                         val fg = if (isActive) SpatialGlassPalette.ObsidianTint else Color.White
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .heightIn(min = 44.dp)
+                                .widthIn(min = 52.dp)
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(bg)
                                 .clickable { onSelectBlueprint(bp.index) }
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
                                 .semantics { contentDescription = "图谱${bp.index}" },
+                            contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = if (isDone) "✓${bp.index}" else "${bp.index}",
                                 style = PicoTheme.typography.labelMedium.copy(
-                                    fontSize = 14.sp,
+                                    fontSize = 18.sp,
                                     fontWeight = FontWeight.SemiBold,
                                 ),
                                 color = fg,
+                                maxLines = 1,
                             )
                         }
                     }
@@ -256,20 +280,23 @@ private fun DrawerActionPill(
 ) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(accent.copy(alpha = 0.24f))
-            .border(1.dp, accent, RoundedCornerShape(10.dp))
+            .heightIn(min = 46.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(accent.copy(alpha = 0.26f))
+            .border(1.2.dp, accent, RoundedCornerShape(12.dp))
             .clickable { onClick() }
-            .padding(horizontal = 11.dp, vertical = 5.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
             .semantics { contentDescription = desc },
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
             style = PicoTheme.typography.labelLarge.copy(
-                fontSize = 14.sp,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold,
             ),
             color = Color.White,
+            maxLines = 1,
         )
     }
 }
@@ -285,17 +312,18 @@ private fun TenonDrawerColumn(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(Color.White.copy(alpha = 0.06f))
-            .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
-            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .border(1.dp, accent.copy(alpha = 0.38f), RoundedCornerShape(16.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp)
             .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
             text = title,
-            style = PicoTheme.typography.titleSmall.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
+            style = PicoTheme.typography.titleSmall.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
             color = accent,
+            maxLines = 1,
         )
         for (card in cards) {
             val unlocked = state.unlockAllMode || card.id in state.unlockedCardIds
@@ -303,13 +331,14 @@ private fun TenonDrawerColumn(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
+                    .heightIn(min = 46.dp)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(
-                        if (unlocked) Color.White.copy(alpha = 0.12f)
-                        else Color.White.copy(alpha = 0.04f)
+                        if (unlocked) Color.White.copy(alpha = 0.14f)
+                        else Color.White.copy(alpha = 0.05f)
                     )
                     .clickable(enabled = unlocked) { onSpawnCard(card.id) }
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
                     .semantics { contentDescription = "取出卡片 ${card.title}" },
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
@@ -317,17 +346,23 @@ private fun TenonDrawerColumn(
                 Text(
                     text = "${card.title}$dualHint",
                     style = PicoTheme.typography.bodyMedium.copy(
-                        fontSize = 14.sp,
+                        fontSize = 17.sp,
                         fontWeight = FontWeight.Medium,
                     ),
-                    color = if (unlocked) Color.White else Color.White.copy(alpha = 0.42f),
+                    color = if (unlocked) Color.White else Color.White.copy(alpha = 0.44f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
                 if (!unlocked) {
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "锁",
-                        style = PicoTheme.typography.labelMedium.copy(fontSize = 14.sp),
-                        color = Color.White.copy(alpha = 0.48f),
+                        style = PicoTheme.typography.labelMedium.copy(
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        color = Color.White.copy(alpha = 0.50f),
                     )
                 }
             }

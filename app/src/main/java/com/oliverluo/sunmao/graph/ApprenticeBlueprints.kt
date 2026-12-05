@@ -57,15 +57,15 @@ object ApprenticeBlueprints {
     )
 
     val luBanRoadshowCards: List<BlueprintCardSpec> = listOf(
-        BlueprintCardSpec("lb_clock", CardCatalog.SRC_CLOCK, -0.48f, 0.18f, initialParam = 0.0),
-        BlueprintCardSpec("lb_noise_a", CardCatalog.XF_NOISE, -0.20f, 0.18f, initialParam = 0.0),
-        BlueprintCardSpec("lb_kal_a", CardCatalog.XF_KALEIDO, 0.08f, 0.18f, initialParam = 0.0),
-        BlueprintCardSpec("lb_dial", CardCatalog.SRC_DIAL, -0.48f, -0.10f, initialParam = 60.0),
-        BlueprintCardSpec("lb_scale", CardCatalog.XF_SCALE, -0.20f, -0.10f, initialParam = 1.5),
-        BlueprintCardSpec("lb_noise_b", CardCatalog.XF_NOISE, 0.08f, -0.10f, initialParam = 2.0),
-        BlueprintCardSpec("lb_blend", CardCatalog.XF_BLEND, 0.36f, 0.04f, initialParam = 0.0),
-        BlueprintCardSpec("lb_chime", CardCatalog.SINK_CHIME, -0.20f, 0.42f),
-        BlueprintCardSpec("lb_poster", CardCatalog.SINK_POSTER, 0.68f, 0.04f),
+        BlueprintCardSpec("lb_clock", CardCatalog.SRC_CLOCK, -0.56f, 0.16f, initialParam = 0.0),
+        BlueprintCardSpec("lb_noise_a", CardCatalog.XF_NOISE, -0.20f, 0.16f, initialParam = 0.0),
+        BlueprintCardSpec("lb_kal_a", CardCatalog.XF_KALEIDO, 0.16f, 0.16f, initialParam = 0.0),
+        BlueprintCardSpec("lb_dial", CardCatalog.SRC_DIAL, -0.56f, -0.14f, initialParam = 60.0),
+        BlueprintCardSpec("lb_scale", CardCatalog.XF_SCALE, -0.20f, -0.14f, initialParam = 1.5),
+        BlueprintCardSpec("lb_noise_b", CardCatalog.XF_NOISE, 0.16f, -0.14f, initialParam = 2.0),
+        BlueprintCardSpec("lb_blend", CardCatalog.XF_BLEND, 0.52f, 0.01f, initialParam = 0.0),
+        BlueprintCardSpec("lb_chime", CardCatalog.SINK_CHIME, -0.20f, 0.44f),
+        BlueprintCardSpec("lb_poster", CardCatalog.SINK_POSTER, 0.84f, 0.04f),
     )
 
     val luBanRoadshowEdges: List<BlueprintEdgeSpec> = listOf(
@@ -89,12 +89,12 @@ object ApprenticeBlueprints {
             titleZh = "个人预算仪",
             subtitleZh = "可编辑记账表 → 筛选/求和 → 表盘 · 小票机 · 木琴预警",
             cards = listOf(
-                BlueprintCardSpec("bt_table", CardCatalog.SRC_TABLE, -0.46f, 0.14f, initialParam = 0.0),
-                BlueprintCardSpec("bt_filter", CardCatalog.XF_FILTER, -0.14f, 0.14f, initialParam = 50.0),
-                BlueprintCardSpec("bt_sum", CardCatalog.XF_SUM, 0.18f, 0.14f),
-                BlueprintCardSpec("bt_gauge", CardCatalog.SINK_GAUGE, 0.48f, 0.24f),
-                BlueprintCardSpec("bt_receipt", CardCatalog.SINK_RECEIPT, 0.18f, -0.14f),
-                BlueprintCardSpec("bt_chime", CardCatalog.SINK_CHIME, 0.48f, -0.06f),
+                BlueprintCardSpec("bt_table", CardCatalog.SRC_TABLE, -0.56f, 0.14f, initialParam = 0.0),
+                BlueprintCardSpec("bt_filter", CardCatalog.XF_FILTER, -0.20f, 0.14f, initialParam = 50.0),
+                BlueprintCardSpec("bt_sum", CardCatalog.XF_SUM, 0.16f, 0.14f),
+                BlueprintCardSpec("bt_gauge", CardCatalog.SINK_GAUGE, 0.52f, 0.20f),
+                BlueprintCardSpec("bt_receipt", CardCatalog.SINK_RECEIPT, 0.16f, -0.15f),
+                BlueprintCardSpec("bt_chime", CardCatalog.SINK_CHIME, 0.52f, -0.10f),
             ),
             edges = listOf(
                 BlueprintEdgeSpec("bt_table", "bt_filter", 0),
@@ -110,14 +110,14 @@ object ApprenticeBlueprints {
             titleZh = "番茄专注氛围台",
             subtitleZh = "番茄钟 + 时钟 → 随专注进度流转的翡翠壁画 + 完工木琴",
             cards = listOf(
-                BlueprintCardSpec("pm_timer", CardCatalog.SRC_TIMER, -0.48f, 0.18f, initialParam = 300.0, secondaryParam = 1.0),
-                BlueprintCardSpec("pm_clock", CardCatalog.SRC_CLOCK, -0.48f, -0.10f, initialParam = 0.0),
-                BlueprintCardSpec("pm_noise_a", CardCatalog.XF_NOISE, -0.20f, 0.18f, initialParam = 0.0),
-                BlueprintCardSpec("pm_kal", CardCatalog.XF_KALEIDO, 0.08f, 0.18f, initialParam = 0.0),
-                BlueprintCardSpec("pm_noise_b", CardCatalog.XF_NOISE, -0.20f, -0.10f, initialParam = 2.0),
-                BlueprintCardSpec("pm_blend", CardCatalog.XF_BLEND, 0.36f, 0.04f, initialParam = 0.0),
-                BlueprintCardSpec("pm_chime", CardCatalog.SINK_CHIME, -0.20f, 0.42f),
-                BlueprintCardSpec("pm_poster", CardCatalog.SINK_POSTER, 0.68f, 0.04f),
+                BlueprintCardSpec("pm_timer", CardCatalog.SRC_TIMER, -0.56f, 0.16f, initialParam = 300.0, secondaryParam = 1.0),
+                BlueprintCardSpec("pm_clock", CardCatalog.SRC_CLOCK, -0.56f, -0.14f, initialParam = 0.0),
+                BlueprintCardSpec("pm_noise_a", CardCatalog.XF_NOISE, -0.20f, 0.16f, initialParam = 0.0),
+                BlueprintCardSpec("pm_kal", CardCatalog.XF_KALEIDO, 0.16f, 0.16f, initialParam = 0.0),
+                BlueprintCardSpec("pm_noise_b", CardCatalog.XF_NOISE, -0.20f, -0.14f, initialParam = 2.0),
+                BlueprintCardSpec("pm_blend", CardCatalog.XF_BLEND, 0.52f, 0.01f, initialParam = 0.0),
+                BlueprintCardSpec("pm_chime", CardCatalog.SINK_CHIME, -0.20f, 0.44f),
+                BlueprintCardSpec("pm_poster", CardCatalog.SINK_POSTER, 0.84f, 0.04f),
             ),
             edges = listOf(
                 BlueprintEdgeSpec("pm_timer", "pm_noise_a", 0),
@@ -285,9 +285,9 @@ object ApprenticeBlueprints {
             hintZh = "在筛选与小票机之间接上「排序」，按金额高低重排账目",
             taughtCardId = CardCatalog.XF_SORT,
             starterCards = listOf(
-                BlueprintCardSpec("bp7_table", CardCatalog.SRC_TABLE, -0.48f, 0.06f, initialParam = 0.0),
-                BlueprintCardSpec("bp7_filter", CardCatalog.XF_FILTER, -0.16f, 0.06f, initialParam = 50.0),
-                BlueprintCardSpec("bp7_receipt", CardCatalog.SINK_RECEIPT, 0.48f, 0.06f),
+                BlueprintCardSpec("bp7_table", CardCatalog.SRC_TABLE, -0.54f, 0.06f, initialParam = 0.0),
+                BlueprintCardSpec("bp7_filter", CardCatalog.XF_FILTER, -0.18f, 0.06f, initialParam = 50.0),
+                BlueprintCardSpec("bp7_receipt", CardCatalog.SINK_RECEIPT, 0.54f, 0.06f),
             ),
             starterEdges = listOf(
                 BlueprintEdgeSpec("bp7_table", "bp7_filter", 0),
@@ -295,7 +295,7 @@ object ApprenticeBlueprints {
             ghost = GhostTargetSpec(
                 instanceId = "bp7_sort",
                 definitionId = CardCatalog.XF_SORT,
-                boardX = 0.16f,
+                boardX = 0.18f,
                 boardY = 0.06f,
                 requiredEdges = listOf(
                     BlueprintEdgeSpec("bp7_filter", "bp7_sort", 0),
@@ -311,9 +311,9 @@ object ApprenticeBlueprints {
             hintZh = "用「求和」把方榫表格汇总为圆榫总金额，驱动右侧表盘",
             taughtCardId = CardCatalog.XF_SUM,
             starterCards = listOf(
-                BlueprintCardSpec("bp8_table", CardCatalog.SRC_TABLE, -0.48f, 0.06f, initialParam = 0.0),
-                BlueprintCardSpec("bp8_filter", CardCatalog.XF_FILTER, -0.16f, 0.06f, initialParam = 50.0),
-                BlueprintCardSpec("bp8_gauge", CardCatalog.SINK_GAUGE, 0.48f, 0.06f),
+                BlueprintCardSpec("bp8_table", CardCatalog.SRC_TABLE, -0.54f, 0.06f, initialParam = 0.0),
+                BlueprintCardSpec("bp8_filter", CardCatalog.XF_FILTER, -0.18f, 0.06f, initialParam = 50.0),
+                BlueprintCardSpec("bp8_gauge", CardCatalog.SINK_GAUGE, 0.54f, 0.06f),
             ),
             starterEdges = listOf(
                 BlueprintEdgeSpec("bp8_table", "bp8_filter", 0),
@@ -321,7 +321,7 @@ object ApprenticeBlueprints {
             ghost = GhostTargetSpec(
                 instanceId = "bp8_sum",
                 definitionId = CardCatalog.XF_SUM,
-                boardX = 0.16f,
+                boardX = 0.18f,
                 boardY = 0.06f,
                 requiredEdges = listOf(
                     BlueprintEdgeSpec("bp8_filter", "bp8_sum", 0),
@@ -337,9 +337,9 @@ object ApprenticeBlueprints {
             hintZh = "将「汇率」接入求和与表盘之间，即时换算多币种预算",
             taughtCardId = CardCatalog.XF_FX,
             starterCards = listOf(
-                BlueprintCardSpec("bp9_table", CardCatalog.SRC_TABLE, -0.48f, 0.06f, initialParam = 1.0),
-                BlueprintCardSpec("bp9_sum", CardCatalog.XF_SUM, -0.16f, 0.06f),
-                BlueprintCardSpec("bp9_gauge", CardCatalog.SINK_GAUGE, 0.48f, 0.06f),
+                BlueprintCardSpec("bp9_table", CardCatalog.SRC_TABLE, -0.54f, 0.06f, initialParam = 1.0),
+                BlueprintCardSpec("bp9_sum", CardCatalog.XF_SUM, -0.18f, 0.06f),
+                BlueprintCardSpec("bp9_gauge", CardCatalog.SINK_GAUGE, 0.54f, 0.06f),
             ),
             starterEdges = listOf(
                 BlueprintEdgeSpec("bp9_table", "bp9_sum", 0),
@@ -347,7 +347,7 @@ object ApprenticeBlueprints {
             ghost = GhostTargetSpec(
                 instanceId = "bp9_fx",
                 definitionId = CardCatalog.XF_FX,
-                boardX = 0.16f,
+                boardX = 0.18f,
                 boardY = 0.06f,
                 requiredEdges = listOf(
                     BlueprintEdgeSpec("bp9_sum", "bp9_fx", 0),
@@ -363,8 +363,8 @@ object ApprenticeBlueprints {
             hintZh = "将两路旋钮分别接入「比大小」的 A/B 槽位，输出差值到表盘",
             taughtCardId = CardCatalog.XF_COMPARE,
             starterCards = listOf(
-                BlueprintCardSpec("bp10_dial_a", CardCatalog.SRC_DIAL, -0.42f, 0.18f, initialParam = 80.0),
-                BlueprintCardSpec("bp10_dial_b", CardCatalog.SRC_DIAL, -0.42f, -0.08f, initialParam = 35.0),
+                BlueprintCardSpec("bp10_dial_a", CardCatalog.SRC_DIAL, -0.42f, 0.20f, initialParam = 80.0),
+                BlueprintCardSpec("bp10_dial_b", CardCatalog.SRC_DIAL, -0.42f, -0.10f, initialParam = 35.0),
                 BlueprintCardSpec("bp10_gauge", CardCatalog.SINK_GAUGE, 0.38f, 0.05f),
             ),
             starterEdges = emptyList(),
@@ -388,8 +388,8 @@ object ApprenticeBlueprints {
             hintZh = "把主表与附表分别接入「并表」双槽，合并明细到小票机",
             taughtCardId = CardCatalog.XF_JOIN,
             starterCards = listOf(
-                BlueprintCardSpec("bp11_tbl_a", CardCatalog.SRC_TABLE, -0.44f, 0.18f, initialParam = 0.0),
-                BlueprintCardSpec("bp11_tbl_b", CardCatalog.SRC_TABLE, -0.44f, -0.08f, initialParam = 2.0),
+                BlueprintCardSpec("bp11_tbl_a", CardCatalog.SRC_TABLE, -0.44f, 0.20f, initialParam = 0.0),
+                BlueprintCardSpec("bp11_tbl_b", CardCatalog.SRC_TABLE, -0.44f, -0.10f, initialParam = 2.0),
                 BlueprintCardSpec("bp11_receipt", CardCatalog.SINK_RECEIPT, 0.38f, 0.05f),
             ),
             starterEdges = emptyList(),
@@ -413,14 +413,14 @@ object ApprenticeBlueprints {
             hintZh = "嵌入「叠图」汇合翡翠万花筒与年轮纹理，点亮壁画并可收拢为鲁班锁",
             taughtCardId = CardCatalog.XF_BLEND,
             starterCards = listOf(
-                BlueprintCardSpec("lb_clock", CardCatalog.SRC_CLOCK, -0.48f, 0.18f, initialParam = 0.0),
-                BlueprintCardSpec("lb_noise_a", CardCatalog.XF_NOISE, -0.20f, 0.18f, initialParam = 0.0),
-                BlueprintCardSpec("lb_kal_a", CardCatalog.XF_KALEIDO, 0.08f, 0.18f, initialParam = 0.0),
-                BlueprintCardSpec("lb_dial", CardCatalog.SRC_DIAL, -0.48f, -0.10f, initialParam = 60.0),
-                BlueprintCardSpec("lb_scale", CardCatalog.XF_SCALE, -0.20f, -0.10f, initialParam = 1.5),
-                BlueprintCardSpec("lb_noise_b", CardCatalog.XF_NOISE, 0.08f, -0.10f, initialParam = 2.0),
-                BlueprintCardSpec("lb_chime", CardCatalog.SINK_CHIME, -0.20f, 0.42f),
-                BlueprintCardSpec("lb_poster", CardCatalog.SINK_POSTER, 0.68f, 0.04f),
+                BlueprintCardSpec("lb_clock", CardCatalog.SRC_CLOCK, -0.56f, 0.16f, initialParam = 0.0),
+                BlueprintCardSpec("lb_noise_a", CardCatalog.XF_NOISE, -0.20f, 0.16f, initialParam = 0.0),
+                BlueprintCardSpec("lb_kal_a", CardCatalog.XF_KALEIDO, 0.16f, 0.16f, initialParam = 0.0),
+                BlueprintCardSpec("lb_dial", CardCatalog.SRC_DIAL, -0.56f, -0.14f, initialParam = 60.0),
+                BlueprintCardSpec("lb_scale", CardCatalog.XF_SCALE, -0.20f, -0.14f, initialParam = 1.5),
+                BlueprintCardSpec("lb_noise_b", CardCatalog.XF_NOISE, 0.16f, -0.14f, initialParam = 2.0),
+                BlueprintCardSpec("lb_chime", CardCatalog.SINK_CHIME, -0.20f, 0.44f),
+                BlueprintCardSpec("lb_poster", CardCatalog.SINK_POSTER, 0.84f, 0.04f),
             ),
             starterEdges = listOf(
                 BlueprintEdgeSpec("lb_clock", "lb_noise_a", 0),
@@ -432,8 +432,8 @@ object ApprenticeBlueprints {
             ghost = GhostTargetSpec(
                 instanceId = "lb_blend",
                 definitionId = CardCatalog.XF_BLEND,
-                boardX = 0.36f,
-                boardY = 0.04f,
+                boardX = 0.52f,
+                boardY = 0.01f,
                 requiredEdges = listOf(
                     BlueprintEdgeSpec("lb_kal_a", "lb_blend", 0),
                     BlueprintEdgeSpec("lb_noise_b", "lb_blend", 1),

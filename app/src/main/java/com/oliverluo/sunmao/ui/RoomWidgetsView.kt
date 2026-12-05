@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oliverluo.spatialkit.GlassPanelFrame
@@ -105,18 +106,23 @@ fun WallPosterWidgetView(state: WallPosterWidgetUiState) {
                     Text(
                         text = state.title,
                         style = PicoTheme.typography.titleMedium.copy(
-                            fontSize = 17.sp,
+                            fontSize = 24.sp,
                             fontWeight = FontWeight.Bold,
                         ),
                         color = SpatialGlassPalette.ThermalInk,
+                        maxLines = 1,
                     )
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = state.subtitle,
                         style = PicoTheme.typography.labelMedium.copy(
-                            fontSize = 14.sp,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Medium,
                             fontFamily = FontFamily.Monospace,
                         ),
-                        color = SpatialGlassPalette.ThermalInk.copy(alpha = 0.74f),
+                        color = SpatialGlassPalette.ThermalInk.copy(alpha = 0.80f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -145,8 +151,9 @@ fun DeskGaugeWidgetView(state: DeskGaugeWidgetUiState) {
             ) {
                 Text(
                     text = state.label,
-                    style = PicoTheme.typography.titleSmall.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
+                    style = PicoTheme.typography.titleSmall.copy(fontSize = 20.sp, fontWeight = FontWeight.SemiBold),
                     color = SpatialGlassPalette.TextPrimary,
+                    maxLines = 1,
                 )
 
                 Box(
@@ -190,7 +197,7 @@ fun DeskGaugeWidgetView(state: DeskGaugeWidgetUiState) {
                     Text(
                         text = "${state.unit}${formatCleanNumber(state.value)}",
                         style = PicoTheme.typography.headlineLarge.copy(
-                            fontSize = 36.sp,
+                            fontSize = 40.sp,
                             fontWeight = FontWeight.Bold,
                         ),
                         color = Color.White,
@@ -237,11 +244,12 @@ fun ReceiptWidgetView(state: ReceiptWidgetUiState) {
                 Text(
                     text = "SUNMAO · 小票机",
                     style = PicoTheme.typography.titleSmall.copy(
-                        fontSize = 15.sp,
+                        fontSize = 18.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
                     ),
                     color = SpatialGlassPalette.ThermalInk,
+                    maxLines = 1,
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 for ((item, price) in state.items.take(5)) {
@@ -252,19 +260,25 @@ fun ReceiptWidgetView(state: ReceiptWidgetUiState) {
                         Text(
                             text = item,
                             style = PicoTheme.typography.bodyMedium.copy(
-                                fontSize = 14.sp,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Medium,
                                 fontFamily = FontFamily.Monospace,
                             ),
                             color = SpatialGlassPalette.ThermalInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = price,
                             style = PicoTheme.typography.bodyMedium.copy(
-                                fontSize = 14.sp,
+                                fontSize = 18.sp,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.SemiBold,
                             ),
                             color = SpatialGlassPalette.ThermalInk,
+                            maxLines = 1,
                         )
                     }
                 }
@@ -281,11 +295,12 @@ fun ReceiptWidgetView(state: ReceiptWidgetUiState) {
                 Text(
                     text = state.headline,
                     style = PicoTheme.typography.titleSmall.copy(
-                        fontSize = 16.sp,
+                        fontSize = 19.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
                     ),
                     color = SpatialGlassPalette.ThermalInk,
+                    maxLines = 1,
                 )
             }
         }
@@ -318,16 +333,19 @@ fun WoodChimeWidgetView(state: WoodChimeWidgetUiState) {
                 ) {
                     Text(
                         text = "木琴共鸣",
-                        style = PicoTheme.typography.titleSmall.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
+                        style = PicoTheme.typography.titleSmall.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold),
                         color = SpatialGlassPalette.TextPrimary,
+                        maxLines = 1,
                     )
                     Text(
                         text = "${state.noteName} · ${state.freqHz.toInt()}Hz",
                         style = PicoTheme.typography.labelMedium.copy(
-                            fontSize = 14.sp,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.SemiBold,
                             fontFamily = FontFamily.Monospace,
                         ),
                         color = SpatialGlassPalette.GoldTenon,
+                        maxLines = 1,
                     )
                 }
 
@@ -362,7 +380,7 @@ fun WoodChimeWidgetView(state: WoodChimeWidgetUiState) {
                                 Text(
                                     text = lbl,
                                     style = PicoTheme.typography.titleSmall.copy(
-                                        fontSize = 15.sp,
+                                        fontSize = 22.sp,
                                         fontWeight = FontWeight.Bold,
                                     ),
                                     color = if (active) SpatialGlassPalette.ObsidianTint else Color.White,
@@ -411,25 +429,28 @@ fun GhostBlueprintView(
                         .clip(RoundedCornerShape(10.dp))
                         .background(accent.copy(alpha = 0.24f))
                         .border(1.5.dp, accent, RoundedCornerShape(10.dp))
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
                 ) {
                     Text(
                         text = "图谱 ${state.blueprintIndex} · ${state.tenonType.shapeZh}",
-                        style = PicoTheme.typography.labelLarge.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+                        style = PicoTheme.typography.labelLarge.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
                         color = Color.White,
+                        maxLines = 1,
                     )
                 }
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(14.dp))
                 Text(
                     text = state.targetTitle,
-                    style = PicoTheme.typography.headlineSmall.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold),
+                    style = PicoTheme.typography.headlineSmall.copy(fontSize = 28.sp, fontWeight = FontWeight.Bold),
                     color = Color.White,
+                    maxLines = 1,
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = "轻点此框或从工具箱拖入",
-                    style = PicoTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                    style = PicoTheme.typography.bodyMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Medium),
                     color = SpatialGlassPalette.TextPrimary,
+                    maxLines = 1,
                 )
             }
         }
@@ -512,9 +533,9 @@ fun PlinthNameplateView(state: PlinthNameplateUiState) {
                     Text(
                         text = state.title,
                         style = PicoTheme.typography.headlineSmall.copy(
-                            fontSize = 26.sp,
+                            fontSize = 30.sp,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.2.sp,
+                            letterSpacing = 1.0.sp,
                         ),
                         color = Color(0xFFFFF2CE),
                         maxLines = 1,
@@ -522,7 +543,7 @@ fun PlinthNameplateView(state: PlinthNameplateUiState) {
                     Text(
                         text = state.subtitle,
                         style = PicoTheme.typography.titleSmall.copy(
-                            fontSize = 17.sp,
+                            fontSize = 23.sp,
                             fontWeight = FontWeight.Medium,
                             fontFamily = FontFamily.Monospace,
                         ),

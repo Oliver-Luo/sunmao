@@ -47,20 +47,21 @@ private const val WIDGET_RECEIPT_ID = "widget_receipt_strip"
 private const val WIDGET_CHIME_ID = "widget_wood_chime"
 private const val PLINTH_NAMEPLATE_ID = "plinth_nameplate"
 
-private const val DOCK_W = 0.74f
-private const val DOCK_H = 0.072f
-private const val DRAWER_W = 0.90f
-private const val DRAWER_H = 0.46f
-private const val POSTER_WIDGET_W = 0.34f
-private const val POSTER_WIDGET_H = 0.28f
-private const val GAUGE_WIDGET_W = 0.25f
-private const val GAUGE_WIDGET_H = 0.23f
-private const val RECEIPT_WIDGET_W = 0.26f
-private const val RECEIPT_WIDGET_H = 0.25f
-private const val CHIME_WIDGET_W = 0.28f
-private const val CHIME_WIDGET_H = 0.20f
-private const val NAMEPLATE_W = 0.35f
-private const val NAMEPLATE_H = 0.098f
+private const val DOCK_W = 0.78f
+private const val DOCK_H = 0.084f
+private const val DOCK_SCALE = 1.24f
+private const val DRAWER_W = 0.98f
+private const val DRAWER_H = 0.56f
+private const val POSTER_WIDGET_W = 0.36f
+private const val POSTER_WIDGET_H = 0.30f
+private const val GAUGE_WIDGET_W = 0.27f
+private const val GAUGE_WIDGET_H = 0.25f
+private const val RECEIPT_WIDGET_W = 0.30f
+private const val RECEIPT_WIDGET_H = 0.29f
+private const val CHIME_WIDGET_W = 0.30f
+private const val CHIME_WIDGET_H = 0.22f
+private const val NAMEPLATE_W = 0.36f
+private const val NAMEPLATE_H = 0.108f
 
 @Composable
 fun HomeStage() {
@@ -178,8 +179,9 @@ fun HomeStage() {
             attachments.entity(DOCK_ID)?.apply {
                 setName("SunMaoDock")
                 components.get<TransformComponent>()?.apply {
-                    position = Vector3(0f, 1.13f, -1.02f)
+                    position = Vector3(0f, 1.11f, -1.02f)
                     eulerAngles = EulerAngles(-16f, 0f, 0f)
+                    scaleVector = Vector3(DOCK_SCALE, DOCK_SCALE, 1f)
                 }
                 components.set(AccessibilityComponent("榫卯控制坞", "工具箱、学徒图谱、鲁班锁与成果导出"))
                 root.addChild(this)
@@ -244,7 +246,7 @@ fun HomeStage() {
             val drawer = attachments.entity(DRAWER_ID)?.apply {
                 setName("ToolChestDrawer")
                 components.get<TransformComponent>()?.apply {
-                    position = Vector3(0f, 1.48f, -0.98f)
+                    position = Vector3(0f, 1.50f, -0.98f)
                     eulerAngles = EulerAngles(-8f, 0f, 0f)
                 }
                 components.set(AccessibilityComponent("木工工具箱", "按方榫菱榫圆榫分类的${CardCatalog.allDefinitions.size}张卡片"))

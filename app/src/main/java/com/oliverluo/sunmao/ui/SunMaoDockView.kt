@@ -3,9 +3,11 @@ package com.oliverluo.sunmao.ui
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -39,8 +41,8 @@ private val DockWoodRim = Brush.horizontalGradient(
 )
 
 /**
- * Compact sleek spatial console bar (~45% slimmer, tight padding hugging controls + 1 crisp status line,
- * 15sp-16sp high-contrast typography, warm walnut-and-brass mitered trim).
+ * Ergonomic spatial console bar (1.24x physical scale, ButtonDefaults.Regular 48dp / 48dp chips,
+ * 18sp high-contrast typography -> >=2.25 deg pinch targets & >=0.85 deg text, warm walnut-brass trim).
  */
 @Composable
 fun SunMaoDockView(
@@ -57,7 +59,7 @@ fun SunMaoDockView(
     PicoTheme {
         GlassPanelFrame(
             cornerRadius = 22.dp,
-            scrimAlpha = 0.74f,
+            scrimAlpha = 0.76f,
             highlightAccent = null,
         ) {
             Column(
@@ -68,20 +70,22 @@ fun SunMaoDockView(
                         brush = DockWoodRim,
                         shape = RoundedCornerShape(22.dp),
                     )
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 val toggleColors = ChipsDefaults.toggleableChipColors(
-                    contentColor = Color.White.copy(alpha = 0.94f),
-                    backgroundColor = Color.White.copy(alpha = 0.15f),
+                    contentColor = Color.White.copy(alpha = 0.96f),
+                    backgroundColor = Color.White.copy(alpha = 0.16f),
                     activeContentColor = SpatialGlassPalette.ObsidianTint,
                     activeBackgroundColor = Color.White.copy(alpha = 0.96f),
                 )
+                val dockButtonPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                val dockChipSize = ChipsDefaults.chipSize(48.dp)
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ToggleableChip(
@@ -89,7 +93,7 @@ fun SunMaoDockView(
                             Text(
                                 text = "工具箱",
                                 style = PicoTheme.typography.labelLarge.copy(
-                                    fontSize = 14.sp,
+                                    fontSize = 18.sp,
                                     fontWeight = FontWeight.SemiBold,
                                 ),
                                 maxLines = 1,
@@ -97,20 +101,25 @@ fun SunMaoDockView(
                         },
                         isToggleOn = state.drawerOpen,
                         onClick = onToggleDrawer,
-                        chipSize = ChipsDefaults.Small,
+                        chipSize = dockChipSize,
                         colors = toggleColors,
-                        modifier = Modifier.semantics { contentDescription = "工具箱" },
+                        modifier = Modifier
+                            .height(48.dp)
+                            .semantics { contentDescription = "工具箱" },
                     )
 
                     Button(
                         onClick = onNextBlueprint,
-                        size = ButtonDefaults.Small,
-                        modifier = Modifier.semantics { contentDescription = "学徒图谱" },
+                        size = ButtonDefaults.Regular,
+                        contentPadding = dockButtonPadding,
+                        modifier = Modifier
+                            .height(48.dp)
+                            .semantics { contentDescription = "学徒图谱" },
                     ) {
                         Text(
                             text = "图谱 ${state.activeBlueprintIndex}/${ApprenticeBlueprints.blueprints.size}",
                             style = PicoTheme.typography.labelLarge.copy(
-                                fontSize = 14.sp,
+                                fontSize = 18.sp,
                                 fontWeight = FontWeight.SemiBold,
                             ),
                             maxLines = 1,
@@ -120,13 +129,16 @@ fun SunMaoDockView(
                     val lockLabel = if (state.isLuBanCollapsed) "拆开鲁班锁" else "鲁班锁"
                     Button(
                         onClick = onToggleLuBanLock,
-                        size = ButtonDefaults.Small,
-                        modifier = Modifier.semantics { contentDescription = lockLabel },
+                        size = ButtonDefaults.Regular,
+                        contentPadding = dockButtonPadding,
+                        modifier = Modifier
+                            .height(48.dp)
+                            .semantics { contentDescription = lockLabel },
                     ) {
                         Text(
                             text = lockLabel,
                             style = PicoTheme.typography.labelLarge.copy(
-                                fontSize = 14.sp,
+                                fontSize = 18.sp,
                                 fontWeight = FontWeight.SemiBold,
                             ),
                             maxLines = 1,
@@ -136,13 +148,16 @@ fun SunMaoDockView(
                     if (state.isLuBanCollapsed) {
                         Button(
                             onClick = onSaveCompoundBlock,
-                            size = ButtonDefaults.Small,
-                            modifier = Modifier.semantics { contentDescription = "存为鲁班块" },
+                            size = ButtonDefaults.Regular,
+                            contentPadding = dockButtonPadding,
+                            modifier = Modifier
+                                .height(48.dp)
+                                .semantics { contentDescription = "存为鲁班块" },
                         ) {
                             Text(
                                 text = "存为鲁班块",
                                 style = PicoTheme.typography.labelLarge.copy(
-                                    fontSize = 14.sp,
+                                    fontSize = 18.sp,
                                     fontWeight = FontWeight.SemiBold,
                                 ),
                                 maxLines = 1,
@@ -154,7 +169,7 @@ fun SunMaoDockView(
                                 Text(
                                     text = if (state.isLuBanCycleRunning) "停循环" else "循环演示",
                                     style = PicoTheme.typography.labelLarge.copy(
-                                        fontSize = 14.sp,
+                                        fontSize = 18.sp,
                                         fontWeight = FontWeight.SemiBold,
                                     ),
                                     maxLines = 1,
@@ -162,9 +177,11 @@ fun SunMaoDockView(
                             },
                             isToggleOn = state.isLuBanCycleRunning,
                             onClick = onToggleLuBanCycle,
-                            chipSize = ChipsDefaults.Small,
+                            chipSize = dockChipSize,
                             colors = toggleColors,
-                            modifier = Modifier.semantics { contentDescription = "鲁班循环演示" },
+                            modifier = Modifier
+                                .height(48.dp)
+                                .semantics { contentDescription = "鲁班循环演示" },
                         )
                     }
 
@@ -173,7 +190,7 @@ fun SunMaoDockView(
                             Text(
                                 text = "全解锁",
                                 style = PicoTheme.typography.labelLarge.copy(
-                                    fontSize = 14.sp,
+                                    fontSize = 18.sp,
                                     fontWeight = FontWeight.SemiBold,
                                 ),
                                 maxLines = 1,
@@ -181,20 +198,25 @@ fun SunMaoDockView(
                         },
                         isToggleOn = state.unlockAllMode,
                         onClick = onToggleUnlockAll,
-                        chipSize = ChipsDefaults.Small,
+                        chipSize = dockChipSize,
                         colors = toggleColors,
-                        modifier = Modifier.semantics { contentDescription = "全解锁" },
+                        modifier = Modifier
+                            .height(48.dp)
+                            .semantics { contentDescription = "全解锁" },
                     )
 
                     Button(
                         onClick = onExportWorkshop,
-                        size = ButtonDefaults.Small,
-                        modifier = Modifier.semantics { contentDescription = "导出成果" },
+                        size = ButtonDefaults.Regular,
+                        contentPadding = dockButtonPadding,
+                        modifier = Modifier
+                            .height(48.dp)
+                            .semantics { contentDescription = "导出成果" },
                     ) {
                         Text(
                             text = "导出成果",
                             style = PicoTheme.typography.labelLarge.copy(
-                                fontSize = 14.sp,
+                                fontSize = 18.sp,
                                 fontWeight = FontWeight.SemiBold,
                             ),
                             maxLines = 1,
@@ -203,13 +225,16 @@ fun SunMaoDockView(
 
                     Button(
                         onClick = onReset,
-                        size = ButtonDefaults.Small,
-                        modifier = Modifier.semantics { contentDescription = "重置" },
+                        size = ButtonDefaults.Regular,
+                        contentPadding = dockButtonPadding,
+                        modifier = Modifier
+                            .height(48.dp)
+                            .semantics { contentDescription = "重置" },
                     ) {
                         Text(
                             text = "重置",
                             style = PicoTheme.typography.labelLarge.copy(
-                                fontSize = 14.sp,
+                                fontSize = 18.sp,
                                 fontWeight = FontWeight.SemiBold,
                             ),
                             maxLines = 1,
@@ -220,7 +245,7 @@ fun SunMaoDockView(
                 Text(
                     text = state.statusZh,
                     style = PicoTheme.typography.bodyMedium.copy(
-                        fontSize = 15.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Medium,
                     ),
                     color = SpatialGlassPalette.TextPrimary,

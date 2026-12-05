@@ -197,10 +197,10 @@ class SunMaoController {
 
     // Default non-overlapping Room Widget poses (offset clearly away from workbench chain!)
     private val widgetPoses = linkedMapOf(
-        WIDGET_POSTER to SavedWidgetPose(WIDGET_POSTER, x = 0.68f, y = 1.84f, z = -1.46f, pitchDeg = 0f, scale = 1.32f, visible = false),
-        WIDGET_GAUGE to SavedWidgetPose(WIDGET_GAUGE, x = -0.60f, y = 1.24f, z = -1.00f, pitchDeg = -18f, scale = 1.0f, visible = false),
-        WIDGET_RECEIPT to SavedWidgetPose(WIDGET_RECEIPT, x = 0.60f, y = 1.26f, z = -1.02f, pitchDeg = -12f, scale = 1.0f, visible = false),
-        WIDGET_CHIME to SavedWidgetPose(WIDGET_CHIME, x = -0.78f, y = 1.96f, z = -1.42f, pitchDeg = 0f, scale = 1.0f, visible = false),
+        WIDGET_POSTER to SavedWidgetPose(WIDGET_POSTER, x = 0.72f, y = 1.86f, z = -1.46f, pitchDeg = 0f, scale = 1.32f, visible = false),
+        WIDGET_GAUGE to SavedWidgetPose(WIDGET_GAUGE, x = -0.62f, y = 1.24f, z = -1.00f, pitchDeg = -18f, scale = 1.0f, visible = false),
+        WIDGET_RECEIPT to SavedWidgetPose(WIDGET_RECEIPT, x = 0.64f, y = 1.26f, z = -1.02f, pitchDeg = -12f, scale = 1.0f, visible = false),
+        WIDGET_CHIME to SavedWidgetPose(WIDGET_CHIME, x = -0.74f, y = 1.92f, z = -1.40f, pitchDeg = 0f, scale = 1.35f, visible = false),
     )
 
     // Apprentice Blueprint, Tool-Chest progression & 1-level reusable Lu Ban compound blocks
@@ -340,6 +340,7 @@ class SunMaoController {
         plinthNameplateEntity?.enabled = false
 
         scene3d.attachToScene(root, slotEntities)
+        audio.warmup()
         SpatialTickHub.addFrameListener(frameListener)
 
         var handledLaunchCmd = false
@@ -847,8 +848,8 @@ class SunMaoController {
 
         val col = slotIdx % 4
         val row = slotIdx / 4
-        val spawnX = (-0.42f + col * 0.30f).coerceIn(-0.72f, 0.72f)
-        val spawnY = (0.14f - row * 0.28f).coerceIn(-0.24f, 0.28f)
+        val spawnX = (-0.54f + col * 0.36f).coerceIn(-0.76f, 0.76f)
+        val spawnY = (0.20f - row * 0.29f).coerceIn(-0.24f, 0.32f)
         savedCardPoses[node.instanceId] = PanelPose2D(spawnX, spawnY, 0, 0f)
 
         isInternalPoseUpdate = true
@@ -1006,8 +1007,8 @@ class SunMaoController {
 
         val col = slotIdx % 4
         val row = slotIdx / 4
-        val spawnX = (-0.48f + col * 0.32f).coerceIn(-0.72f, 0.72f)
-        val spawnY = (0.16f - row * 0.28f).coerceIn(-0.24f, 0.28f)
+        val spawnX = (-0.54f + col * 0.36f).coerceIn(-0.76f, 0.76f)
+        val spawnY = (0.20f - row * 0.29f).coerceIn(-0.24f, 0.32f)
         savedCardPoses[node.instanceId] = PanelPose2D(spawnX, spawnY, 0, 0f)
 
         isInternalPoseUpdate = true
@@ -1654,7 +1655,7 @@ class SunMaoController {
         if (show) {
             plinthNameplateEntity?.components?.get<TransformComponent>()?.apply {
                 // Mounted proudly on the front walnut apron below the overhanging tabletop lip (zero overhang)
-                position = Vector3(luBanShelfWorldPos.x, 0.960f, luBanShelfWorldPos.z + 0.206f)
+                position = Vector3(luBanShelfWorldPos.x, 0.965f, luBanShelfWorldPos.z + 0.206f)
                 eulerAngles = EulerAngles(-12f, 0f, 0f)
                 scaleVector = Vector3(1f, 1f, 1f)
             }

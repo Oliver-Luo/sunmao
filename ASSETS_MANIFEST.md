@@ -12,7 +12,7 @@
 | --- | --- | --- | --- |
 | 源代码 / Source Code | `app/src/main/java/com/oliverluo/sunmao/**`, `app/src/test/**` | 作者 100% 原创 Kotlin 源码（Typed DAG 引擎、可扩展 18 卡目录、12 学徒图谱、2 实用模板、1 级可复用鲁班块、`SunMaoCatalogValidator` 校验器、胡桃木束铜展台 3D 场景与 26 项单测） | MIT |
 | 3D 网格与生成视觉 / 3D Geometry & Procedural Canvas | `SunMao3DScene.kt`、Compose Canvas 程序化绘制（胡桃木束铜落地展台、拉丝黄铜铭牌、2.6× 六柱鲁班锁意象木榫核、方榫/菱形斜榫/圆榫几何接头、3D 贝塞尔导管、有机玉石/年轮噪点与万花筒壁画） | 100% 运行时程序化几何与数学分形纹理，无第三方 3D 模型或外部贴图 | MIT |
-| 音频与音效 / Audio & SFX | `app/src/main/java/com/oliverluo/sunmao/audio/SunMaoAudio.kt`（`0` 个 `.wav`/`.ogg`/`.mp3` 文件） | 100% 运行时实时 PCM 合成（`AudioTrack` 静态缓冲合成木琴五声音阶、榫头入槽木响、类型排斥提示音与鲁班锁敲击折叠音效），无外部音频采样 | MIT |
+| 音频与音效 / Audio & SFX | `app/src/main/java/com/oliverluo/sunmao/audio/SunMaoAudio.kt`（`0` 个 `.wav`/`.ogg`/`.mp3` 文件） | 100% 运行时实时 PCM 合成（12 复音单流式 `AudioTrack` + `tanh` 软限幅混音器，合成木琴五声音阶、榫头入槽木响、类型排斥提示音与鲁班锁敲击折叠音效），无外部音频采样 | MIT |
 | 字体 / Typography | 无内嵌字体文件（`0` 个 `.ttf`/`.otf` 文件） | 仅调用 Android / PICO OS 系统默认字体（`FontFamily.Default` / `FontFamily.Monospace`） | 系统内置 / OS Built-in |
 | 文案与示例数据 / Copy & Sample Tables | `CardCatalog.kt`, `ApprenticeBlueprints.kt`, `SunMaoController.kt` | 100% 原创交互文案与通用生活/木作示例条目（如手冲咖啡、牛肉面、花梨木、老杉方、蜂蜡油、黄铜包角等）；传统木作术语「榫卯」「鲁班锁」属公有领域传统文化通用名词，无任何第三方品牌、人名或引文 | MIT |
 | 应用图标 / App Launcher Icon | `app/src/main/res/drawable/icon_3d_layer_0.png`, `icon_3d_sdf_0.png`, `app/src/main/res/mipmap-xxxhdpi/ic_spatial_launcher.png`, `docs/preview/icon.jpg` | 作者通过 AI 图像生成工具定向创作的 1024×1024 原创玻璃金榫卡扣图标（无任何第三方商标、角色或受保护形象），再经 `pico-cli project icon create` 转换为 PICO 3D 图标图层与 SDF | MIT（原创美术；AI 辅助生成声明） |
@@ -27,7 +27,6 @@
 
 | 文件路径 / Path | 大小 / Size | 用途说明 / Role | 许可证 / License |
 | --- | :---: | --- | --- |
-| `app/src/main/assets/box.usdz` | 217 KB | PICO Spatial SDK 默认模板样例模型（应用代码未引用） | PICO SDK EULA |
 | `app/src/main/res/drawable/ic_launcher_foreground.png` | 456 KB | Android/PICO 模板默认自适应图标前景（`AndroidManifest.xml` 实际使用 `@mipmap/ic_spatial_launcher`） | PICO SDK EULA |
 | `app/src/main/res/drawable/icon_3d_layer_1.png`, `icon_3d_sdf_1.png` | 151 KB / 20 KB | PICO 模板默认第二图层（`drawables_3d.xml` 仅引用 `layer_0` / `sdf_0`） | PICO SDK EULA |
 
