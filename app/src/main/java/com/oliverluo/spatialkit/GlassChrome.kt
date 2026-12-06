@@ -18,15 +18,21 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Shared smoked-obsidian spatial glass palette for bright and dim passthrough rooms:
- * - Dark smoked glass (#0E1116 at 48% for P1, 58% for text-dense P4) stays translucent
- *   while achieving >7:1 WCAG AA/AAA text & luminous-accent contrast in both sunlit and dark rooms.
- * - Top specular edge (22% white fading downward) + subtle 10% inner rim + 28dp corners.
+ * Shared warm charcoal-walnut lacquer & spatial glass palette for SunMao workbench:
+ * - Rich oiled espresso-walnut lacquer gradient (#281F1A -> #1A1512 -> #110D0C) gives tactile
+ *   craft depth with >10:1 WCAG AAA text contrast instead of flat uniform gray.
+ * - Warm cotton ivory thermal paper tokens + brushed brass inlay accents.
  */
 object SpatialGlassPalette {
-    val ObsidianTint = Color(0xFF0E1116)
-    val TextPrimary = Color.White.copy(alpha = 0.92f)
-    val TextSecondary = Color.White.copy(alpha = 0.60f)
+    val ObsidianTint = Color(0xFF14100E)
+    val WalnutLacquerTop = Color(0xFF281F1A)
+    val WalnutLacquerMid = Color(0xFF1A1512)
+    val WalnutLacquerBottom = Color(0xFF110D0C)
+    val BrushedBrassLight = Color(0xFFF3D487)
+    val BrushedBrassMain = Color(0xFFC89246)
+    val BrushedBrassDark = Color(0xFF6F4821)
+    val TextPrimary = Color(0xFFFAF6EE).copy(alpha = 0.96f)
+    val TextSecondary = Color(0xFFE7DBC8).copy(alpha = 0.72f)
     val AmberGlow = Color(0xFFFFB020)
     val AmberCore = Color(0xFFFFE2A8)
     val AmberAura = Color(0xFFFF9A1F)
@@ -34,25 +40,32 @@ object SpatialGlassPalette {
     val BlueGlow = Color(0xFF38BDF8)
     val GoldTenon = Color(0xFFFFC53D)
     val CrimsonAlert = Color(0xFFFF5A4D)
-    val ThermalPaper = Color(0xFFF7F4EC)
-    val ThermalInk = Color(0xFF1E232B)
+    val ThermalPaper = Color(0xFFF7F3EA)
+    val ThermalPaperTop = Color(0xFFF8F4EB)
+    val ThermalPaperMid = Color(0xFFF2EBDE)
+    val ThermalPaperBottom = Color(0xFFE9E0CF)
+    val ThermalInk = Color(0xFF1B1613)
+    val ThermalInkMuted = Color(0xFF5D5146)
 }
 
 @Composable
 fun GlassPanelFrame(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 28.dp,
-    scrimAlpha: Float = 0.48f,
+    scrimAlpha: Float = 0.92f,
     highlightAccent: Color? = null,
     drawBackground: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(cornerRadius)
+    val clamped = scrimAlpha.coerceIn(0f, 0.97f)
     val borderBrush = Brush.verticalGradient(
         colors = listOf(
-            (highlightAccent ?: Color.White).copy(alpha = if (highlightAccent != null) 0.72f else 0.24f),
-            Color.White.copy(alpha = 0.10f),
-            Color.White.copy(alpha = 0.06f),
+            (highlightAccent ?: SpatialGlassPalette.BrushedBrassLight).copy(
+                alpha = if (highlightAccent != null) 0.78f else 0.34f,
+            ),
+            SpatialGlassPalette.BrushedBrassMain.copy(alpha = 0.16f),
+            Color.White.copy(alpha = 0.08f),
         )
     )
     Box(
@@ -62,7 +75,13 @@ fun GlassPanelFrame(
             .then(
                 if (drawBackground) {
                     Modifier.background(
-                        SpatialGlassPalette.ObsidianTint.copy(alpha = scrimAlpha.coerceIn(0f, 0.78f))
+                        Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0.00f to SpatialGlassPalette.WalnutLacquerTop.copy(alpha = (clamped - 0.02f).coerceAtLeast(0f)),
+                                0.48f to SpatialGlassPalette.WalnutLacquerMid.copy(alpha = clamped),
+                                1.00f to SpatialGlassPalette.WalnutLacquerBottom.copy(alpha = (clamped + 0.02f).coerceAtMost(0.98f)),
+                            )
+                        )
                     )
                 } else {
                     Modifier

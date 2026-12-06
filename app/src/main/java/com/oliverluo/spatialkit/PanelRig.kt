@@ -26,8 +26,12 @@ class PanelRig(
     val onAdjacencyEvents: ((List<AdjacencyEvent>) -> Unit)? = null,
 ) {
     companion object {
+        /**
+         * Uses Material.None so each workbench panel renders its own rich charcoal-walnut lacquer
+         * or tactile cotton-paper silhouette directly without an opaque milky gray system backdrop.
+         */
         fun defaultGlassStyle(cornerRadiusDp: Int = 24) = AttachmentPanelStyle(
-            backgroundMaterial = Material.Regular,
+            backgroundMaterial = Material.None,
             cornerRadius = cornerRadiusDp.dp,
             highlight = MaterialHighlight.Automatic,
         )

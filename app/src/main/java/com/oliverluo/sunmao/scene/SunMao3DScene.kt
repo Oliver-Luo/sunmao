@@ -425,39 +425,39 @@ class SunMao3DScene(
         val topContactShadowMesh = MeshResource.createCylinder(height = 0.0016f, radius = 0.120f)
 
         val deepWalnutMat = PhysicallyBasedMaterial.create().apply {
-            setBaseColor(Color4(0.23f, 0.13f, 0.075f, 1.0f))
-            setEmissiveColor(Color4(0.06f, 0.032f, 0.015f, 1.0f))
-            setRoughness(0.38f)
-            setMetallic(0.10f)
+            setBaseColor(Color4(0.16f, 0.085f, 0.045f, 1.0f))
+            setEmissiveColor(Color4(0.032f, 0.016f, 0.007f, 1.0f))
+            setRoughness(0.28f)
+            setMetallic(0.08f)
         }
         val brushedBrassMat = PhysicallyBasedMaterial.create().apply {
-            setBaseColor(Color4(0.84f, 0.65f, 0.28f, 1.0f))
-            setEmissiveColor(Color4(0.24f, 0.17f, 0.05f, 1.0f))
-            setRoughness(0.24f)
-            setMetallic(0.86f)
+            setBaseColor(Color4(0.88f, 0.68f, 0.26f, 1.0f))
+            setEmissiveColor(Color4(0.16f, 0.11f, 0.03f, 1.0f))
+            setRoughness(0.20f)
+            setMetallic(0.90f)
         }
         val ebonyDeckMat = PhysicallyBasedMaterial.create().apply {
-            setBaseColor(Color4(0.075f, 0.065f, 0.060f, 1.0f))
-            setRoughness(0.62f)
-            setMetallic(0.12f)
+            setBaseColor(Color4(0.045f, 0.040f, 0.038f, 1.0f))
+            setRoughness(0.34f)
+            setMetallic(0.15f)
         }
         val rosewoodMat = PhysicallyBasedMaterial.create().apply {
-            setBaseColor(Color4(0.48f, 0.25f, 0.13f, 1.0f))
-            setEmissiveColor(Color4(0.16f, 0.08f, 0.03f, 1.0f))
-            setRoughness(0.32f)
-            setMetallic(0.16f)
+            setBaseColor(Color4(0.38f, 0.16f, 0.08f, 1.0f))
+            setEmissiveColor(Color4(0.085f, 0.036f, 0.014f, 1.0f))
+            setRoughness(0.26f)
+            setMetallic(0.12f)
         }
         val cedarMat = PhysicallyBasedMaterial.create().apply {
-            setBaseColor(Color4(0.66f, 0.43f, 0.24f, 1.0f))
-            setEmissiveColor(Color4(0.18f, 0.12f, 0.05f, 1.0f))
-            setRoughness(0.30f)
-            setMetallic(0.14f)
+            setBaseColor(Color4(0.62f, 0.36f, 0.17f, 1.0f))
+            setEmissiveColor(Color4(0.11f, 0.065f, 0.025f, 1.0f))
+            setRoughness(0.27f)
+            setMetallic(0.10f)
         }
         val pearwoodMat = PhysicallyBasedMaterial.create().apply {
-            setBaseColor(Color4(0.33f, 0.21f, 0.30f, 1.0f))
-            setEmissiveColor(Color4(0.16f, 0.10f, 0.20f, 1.0f))
-            setRoughness(0.28f)
-            setMetallic(0.24f)
+            setBaseColor(Color4(0.28f, 0.15f, 0.24f, 1.0f))
+            setEmissiveColor(Color4(0.10f, 0.055f, 0.12f, 1.0f))
+            setRoughness(0.25f)
+            setMetallic(0.18f)
         }
         val heartMat = UnlitMaterial.create().apply {
             setBaseColor(Color4(0.76f, 0.62f, 1.0f, 1.0f))

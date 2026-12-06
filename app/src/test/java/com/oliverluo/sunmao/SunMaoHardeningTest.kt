@@ -9,6 +9,7 @@ import com.oliverluo.sunmao.scene.BatchedStaticBoxMesh
 import com.oliverluo.sunmao.scene.CARD_HEIGHT_M
 import com.oliverluo.sunmao.scene.CARD_WIDTH_M
 import com.oliverluo.sunmao.scene.StaticBoxBatchBuilder
+import com.oliverluo.sunmao.scene.SunMaoController
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -18,7 +19,10 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Verifies P4 real-headset hardening:
@@ -203,6 +207,109 @@ class SunMaoHardeningTest {
                 boardY = bp.ghost.boardY,
             )
             assertNoBoardCardOverlap("blueprint:${bp.id}", allCards)
+        }
+    }
+
+    @Test
+    fun roomWidgetsHaveZeroPerspectiveOverlapWithCardsAndDockAcrossAllRecipes() {
+        val boardCenterY = 1.50f
+        val boardBaseZ = -1.20f
+        val widgetBaseDims = mapOf(
+            SunMaoController.WIDGET_POSTER to (0.36f to 0.30f),
+            SunMaoController.WIDGET_GAUGE to (0.27f to 0.25f),
+            SunMaoController.WIDGET_RECEIPT to (0.30f to 0.29f),
+            SunMaoController.WIDGET_CHIME to (0.30f to 0.22f),
+        )
+        val sinkToWidget = mapOf(
+            CardCatalog.SINK_POSTER to SunMaoController.WIDGET_POSTER,
+            CardCatalog.SINK_GAUGE to SunMaoController.WIDGET_GAUGE,
+            CardCatalog.SINK_RECEIPT to SunMaoController.WIDGET_RECEIPT,
+            CardCatalog.SINK_CHIME to SunMaoController.WIDGET_CHIME,
+        )
+
+        fun projectRect(
+            cx: Float,
+            cy: Float,
+            cz: Float,
+            w: Float,
+            h: Float,
+            pitchDeg: Float,
+            eyeY: Float,
+        ): FloatArray {
+            val pr = pitchDeg * PI / 180.0
+            val c = cos(pr).toFloat()
+            val s = sin(pr).toFloat()
+            val hw = w * 0.5f
+            val hh = h * 0.5f
+            var minX = Float.POSITIVE_INFINITY
+            var maxX = Float.NEGATIVE_INFINITY
+            var minY = Float.POSITIVE_INFINITY
+            var maxY = Float.NEGATIVE_INFINITY
+            for (sx in intArrayOf(-1, 1)) {
+                for (sy in intArrayOf(-1, 1)) {
+                    val wx = cx + sx * hw
+                    val dy = sy * hh
+                    val wy = cy + dy * c
+                    val wz = cz + dy * s
+                    val depth = -wz
+                    val px = wx / depth
+                    val py = (wy - eyeY) / depth
+                    if (px < minX) minX = px
+                    if (px > maxX) maxX = px
+                    if (py < minY) minY = py
+                    if (py > maxY) maxY = py
+                }
+            }
+            return floatArrayOf(minX, maxX, minY, maxY)
+        }
+
+        fun rectClearance(a: FloatArray, b: FloatArray): Float {
+            val dx = maxOf(a[0] - b[1], b[0] - a[1])
+            val dy = maxOf(a[2] - b[3], b[2] - a[3])
+            return maxOf(dx, dy)
+        }
+
+        val allRecipes = ArrayList<Pair<String, List<BlueprintCardSpec>>>()
+        allRecipes.add("roadshow:luban" to ApprenticeBlueprints.luBanRoadshowCards)
+        for (tmpl in ApprenticeBlueprints.livingRoomTemplates) {
+            allRecipes.add("template:${tmpl.id}" to tmpl.cards)
+        }
+        for (bp in ApprenticeBlueprints.blueprints) {
+            allRecipes.add(
+                "blueprint:${bp.id}" to (bp.starterCards + BlueprintCardSpec(
+                    instanceId = bp.ghost.instanceId,
+                    definitionId = bp.ghost.definitionId,
+                    boardX = bp.ghost.boardX,
+                    boardY = bp.ghost.boardY,
+                ))
+            )
+        }
+
+        for (eyeY in floatArrayOf(1.45f, 1.50f, 1.55f, 1.60f, 1.65f, 1.70f)) {
+            val dockRect = projectRect(0f, 1.11f, -1.02f, 0.78f * 1.24f, 0.084f * 1.24f, -16f, eyeY)
+            for ((scope, cards) in allRecipes) {
+                val activeWidgets = cards.mapNotNull { sinkToWidget[it.definitionId] }.distinct()
+                val boardCards = cards.filter { it.definitionId != CardCatalog.SINK_POSTER }
+                for (wid in activeWidgets) {
+                    val pose = SunMaoController.DEFAULT_WIDGET_POSES.getValue(wid)
+                    val (bw, bh) = widgetBaseDims.getValue(wid)
+                    val wr = projectRect(pose.x, pose.y, pose.z, bw * pose.scale, bh * pose.scale, pose.pitchDeg, eyeY)
+
+                    val dockClr = rectClearance(wr, dockRect)
+                    assertTrue(
+                        "Widget $wid overlaps Dock in $scope at eyeY=$eyeY (clearance=$dockClr)",
+                        dockClr > 0.015f,
+                    )
+                    for (card in boardCards) {
+                        val cr = projectRect(card.boardX, boardCenterY + card.boardY, boardBaseZ, CARD_WIDTH_M, CARD_HEIGHT_M, 0f, eyeY)
+                        val clr = rectClearance(wr, cr)
+                        assertTrue(
+                            "Widget $wid overlaps card ${card.instanceId} in $scope at eyeY=$eyeY (clearance=$clr)",
+                            clr > 0.015f,
+                        )
+                    }
+                }
+            }
         }
     }
 

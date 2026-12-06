@@ -13,8 +13,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -34,15 +40,18 @@ import com.pico.spatial.ui.design.ToggleableChip
 
 private val DockWoodRim = Brush.horizontalGradient(
     colors = listOf(
-        Color(0xFF6B4226).copy(alpha = 0.72f),
-        Color(0xFFC88E4B).copy(alpha = 0.80f),
-        Color(0xFF6B4226).copy(alpha = 0.72f),
+        Color(0xFF7B4A27),
+        Color(0xFFE9BA6E),
+        Color(0xFFC88E4B),
+        Color(0xFFE9BA6E),
+        Color(0xFF7B4A27),
     ),
 )
 
 /**
  * Ergonomic spatial console bar (1.24x physical scale, ButtonDefaults.Regular 48dp / 48dp chips,
- * 18sp high-contrast typography -> >=2.25 deg pinch targets & >=0.85 deg text, warm walnut-brass trim).
+ * 18sp high-contrast typography -> >=2.25 deg pinch targets & >=0.85 deg text,
+ * oiled charcoal-walnut lacquer body with brushed-brass double-bevel inlay rim).
  */
 @Composable
 fun SunMaoDockView(
@@ -59,26 +68,69 @@ fun SunMaoDockView(
     PicoTheme {
         GlassPanelFrame(
             cornerRadius = 22.dp,
-            scrimAlpha = 0.76f,
+            scrimAlpha = 0.94f,
             highlightAccent = null,
+            modifier = Modifier.drawWithContent {
+                drawContent()
+                val cr = CornerRadius(22.dp.toPx(), 22.dp.toPx())
+                // Outer dark grounding hairline
+                drawRoundRect(
+                    color = Color(0xFF070504).copy(alpha = 0.72f),
+                    topLeft = Offset(0.7.dp.toPx(), 0.7.dp.toPx()),
+                    size = Size(size.width - 1.4.dp.toPx(), size.height - 1.4.dp.toPx()),
+                    cornerRadius = cr,
+                    style = Stroke(width = 1.4.dp.toPx()),
+                )
+                // Brushed-brass & walnut outer rim
+                val rimW = 2.2.dp.toPx()
+                val rimOff = rimW * 0.5f + 0.4.dp.toPx()
+                drawRoundRect(
+                    brush = DockWoodRim,
+                    topLeft = Offset(rimOff, rimOff),
+                    size = Size(size.width - rimOff * 2f, size.height - rimOff * 2f),
+                    cornerRadius = CornerRadius(21.dp.toPx(), 21.dp.toPx()),
+                    style = Stroke(width = rimW),
+                )
+                // Crisp inner top brass specular catch
+                val inset = 4.dp.toPx()
+                drawLine(
+                    brush = Brush.horizontalGradient(
+                        colorStops = arrayOf(
+                            0.00f to Color.Transparent,
+                            0.18f to Color(0xFFFFE7BE).copy(alpha = 0.36f),
+                            0.50f to SpatialGlassPalette.BrushedBrassLight.copy(alpha = 0.46f),
+                            0.82f to Color(0xFFFFE7BE).copy(alpha = 0.36f),
+                            1.00f to Color.Transparent,
+                        )
+                    ),
+                    start = Offset(24.dp.toPx(), inset),
+                    end = Offset(size.width - 24.dp.toPx(), inset),
+                    strokeWidth = 1.1.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+                // Subtle left & right brass dowel registration pins
+                val pinR = 2.4.dp.toPx()
+                val pinY = size.height * 0.5f
+                drawCircle(color = SpatialGlassPalette.BrushedBrassLight.copy(alpha = 0.80f), radius = pinR, center = Offset(9.dp.toPx(), pinY))
+                drawCircle(color = SpatialGlassPalette.BrushedBrassLight.copy(alpha = 0.80f), radius = pinR, center = Offset(size.width - 9.dp.toPx(), pinY))
+            },
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .border(
-                        width = 1.8.dp,
-                        brush = DockWoodRim,
-                        shape = RoundedCornerShape(22.dp),
-                    )
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                    .padding(horizontal = 16.dp, vertical = 7.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 val toggleColors = ChipsDefaults.toggleableChipColors(
-                    contentColor = Color.White.copy(alpha = 0.96f),
-                    backgroundColor = Color.White.copy(alpha = 0.16f),
-                    activeContentColor = SpatialGlassPalette.ObsidianTint,
-                    activeBackgroundColor = Color.White.copy(alpha = 0.96f),
+                    contentColor = SpatialGlassPalette.TextPrimary,
+                    backgroundColor = Color(0xFF3A2D25).copy(alpha = 0.85f),
+                    activeContentColor = Color(0xFF1A120C),
+                    activeBackgroundColor = Color(0xFFF6E7C8),
+                )
+                val dockButtonColors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF352820).copy(alpha = 0.90f),
+                    contentColor = SpatialGlassPalette.TextPrimary,
                 )
                 val dockButtonPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                 val dockChipSize = ChipsDefaults.chipSize(48.dp)
@@ -111,9 +163,11 @@ fun SunMaoDockView(
                     Button(
                         onClick = onNextBlueprint,
                         size = ButtonDefaults.Regular,
+                        colors = dockButtonColors,
                         contentPadding = dockButtonPadding,
                         modifier = Modifier
                             .height(48.dp)
+                            .border(1.dp, SpatialGlassPalette.BrushedBrassMain.copy(alpha = 0.36f), RoundedCornerShape(999.dp))
                             .semantics { contentDescription = "学徒图谱" },
                     ) {
                         Text(
@@ -130,9 +184,11 @@ fun SunMaoDockView(
                     Button(
                         onClick = onToggleLuBanLock,
                         size = ButtonDefaults.Regular,
+                        colors = dockButtonColors,
                         contentPadding = dockButtonPadding,
                         modifier = Modifier
                             .height(48.dp)
+                            .border(1.dp, SpatialGlassPalette.BrushedBrassMain.copy(alpha = 0.36f), RoundedCornerShape(999.dp))
                             .semantics { contentDescription = lockLabel },
                     ) {
                         Text(
@@ -149,9 +205,11 @@ fun SunMaoDockView(
                         Button(
                             onClick = onSaveCompoundBlock,
                             size = ButtonDefaults.Regular,
+                            colors = dockButtonColors,
                             contentPadding = dockButtonPadding,
                             modifier = Modifier
                                 .height(48.dp)
+                                .border(1.dp, SpatialGlassPalette.GoldTenon.copy(alpha = 0.65f), RoundedCornerShape(999.dp))
                                 .semantics { contentDescription = "存为鲁班块" },
                         ) {
                             Text(
@@ -208,9 +266,11 @@ fun SunMaoDockView(
                     Button(
                         onClick = onExportWorkshop,
                         size = ButtonDefaults.Regular,
+                        colors = dockButtonColors,
                         contentPadding = dockButtonPadding,
                         modifier = Modifier
                             .height(48.dp)
+                            .border(1.dp, SpatialGlassPalette.BrushedBrassMain.copy(alpha = 0.36f), RoundedCornerShape(999.dp))
                             .semantics { contentDescription = "导出成果" },
                     ) {
                         Text(
@@ -226,9 +286,11 @@ fun SunMaoDockView(
                     Button(
                         onClick = onReset,
                         size = ButtonDefaults.Regular,
+                        colors = dockButtonColors,
                         contentPadding = dockButtonPadding,
                         modifier = Modifier
                             .height(48.dp)
+                            .border(1.dp, SpatialGlassPalette.BrushedBrassMain.copy(alpha = 0.36f), RoundedCornerShape(999.dp))
                             .semantics { contentDescription = "重置" },
                     ) {
                         Text(

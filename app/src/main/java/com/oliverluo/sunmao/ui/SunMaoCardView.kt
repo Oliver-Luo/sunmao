@@ -56,6 +56,7 @@ import com.oliverluo.spatialkit.SpatialGlassPalette
 import com.oliverluo.sunmao.graph.CardCatalog
 import com.oliverluo.sunmao.graph.DataValue
 import com.oliverluo.sunmao.graph.EditableTableRow
+import com.oliverluo.sunmao.graph.PortType
 import com.oliverluo.sunmao.scene.CardSlotUiState
 import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.design.Text
@@ -68,17 +69,40 @@ import kotlin.math.sin
 
 private val CarvedWalnutFrameBrush = Brush.linearGradient(
     colors = listOf(
-        Color(0xFFC88E4B), // warm burnished amber-walnut highlight
-        Color(0xFF7B4A27), // rich rosewood walnut
-        Color(0xFF4C2B17), // deep aged walnut shadow
-        Color(0xFFB57B3C), // subtle lower brass-wood glint
+        Color(0xFFE9BA6E), // brushed brass-amber top-left gleam
+        Color(0xFFA46A34), // hand-rubbed oiled walnut
+        Color(0xFF4D2B16), // deep aged walnut shadow
+        Color(0xFFD59B50), // lower-right burnished brass glint
+        Color(0xFF6B3E20), // warm rosewood return
     ),
 )
-private val MiterJoineryGold = Color(0xFFD99E4E)
+private val MiterJoineryGold = Color(0xFFE3AC58)
+private val HeaderWalnutBrassBrush = Brush.horizontalGradient(
+    colors = listOf(
+        Color(0xFF4B301E).copy(alpha = 0.86f),
+        Color(0xFF362216).copy(alpha = 0.84f),
+        Color(0xFF281911).copy(alpha = 0.88f),
+    ),
+)
+private val CardRowLacquerBg = Color(0xFF2B211C).copy(alpha = 0.82f)
+private val CardRowLacquerBorder = Color(0xFFD99E4E).copy(alpha = 0.20f)
+
+private fun resolveCardSemanticAccent(state: CardSlotUiState): Color {
+    val group = CardCatalog.byId(state.definitionId)?.primaryTenonGroup
+        ?: state.outputType
+        ?: state.inputPorts.firstOrNull()
+        ?: PortType.NUMBER
+    return when (group) {
+        PortType.TABLE -> SpatialGlassPalette.GoldTenon
+        PortType.IMAGE -> SpatialGlassPalette.PurpleGlow
+        PortType.NUMBER -> SpatialGlassPalette.BlueGlow
+    }
+}
 
 /**
- * Smoked-obsidian spatial card UI with walnut-and-brass mitered joinery frame &
- * corner mortise accents (68% obsidian scrim, all text >= 14sp, >= 4.5:1 contrast).
+ * Tactile warm charcoal-walnut lacquer spatial card UI with brushed-brass header bar,
+ * semantic category trim, procedural drafting dot-grid & wood-lacquer micro-grain,
+ * and stepped mortise-tenon (榫卯) geometric corner joinery accents.
  */
 @Composable
 fun SunMaoCardView(
@@ -96,58 +120,137 @@ fun SunMaoCardView(
 
     val density = LocalDensity.current
     val converter = LocalPhysicalLengthConverter.current
-    val contentAlpha = if (state.isStale) 0.38f else 1f
+    val contentAlpha = if (state.isStale) 0.42f else 1f
+    val semanticAccent = if (state.isStale) SpatialGlassPalette.CrimsonAlert else resolveCardSemanticAccent(state)
 
     PicoTheme {
         GlassPanelFrame(
             cornerRadius = 24.dp,
-            scrimAlpha = 0.68f,
+            scrimAlpha = 0.94f,
             highlightAccent = if (state.isStale) SpatialGlassPalette.CrimsonAlert else null,
             modifier = Modifier.drawWithContent {
-                drawContent()
                 val cr = CornerRadius(24.dp.toPx(), 24.dp.toPx())
-                val frameW = 3.dp.toPx()
-                // Warm walnut-and-brass mitered outer wood frame rendered cleanly above glass rim
+
+                // 1. Subtle oiled-walnut lacquer micro-grain sheen & fine Dieter Rams drafting dot-grid
+                drawRoundRect(
+                    brush = Brush.linearGradient(
+                        colorStops = arrayOf(
+                            0.00f to Color(0xFFD99E4E).copy(alpha = 0.085f),
+                            0.24f to Color(0xFFB3763B).copy(alpha = 0.025f),
+                            0.55f to Color.Transparent,
+                            0.85f to semanticAccent.copy(alpha = 0.045f),
+                            1.00f to Color.Black.copy(alpha = 0.24f),
+                        ),
+                        start = Offset.Zero,
+                        end = Offset(size.width, size.height),
+                    ),
+                    cornerRadius = cr,
+                )
+                // Ultra-light horizontal lacquer wood-grain hairlines
+                val grainStepY = 14.dp.toPx()
+                var gy = 18.dp.toPx()
+                var gIdx = 0
+                while (gy < size.height - 14.dp.toPx()) {
+                    val alpha = if (gIdx % 2 == 0) 0.028f else 0.016f
+                    drawLine(
+                        color = Color(0xFFE7BA7B).copy(alpha = alpha),
+                        start = Offset(12.dp.toPx(), gy),
+                        end = Offset(size.width - 12.dp.toPx(), gy),
+                        strokeWidth = 1.dp.toPx(),
+                    )
+                    gy += grainStepY
+                    gIdx++
+                }
+                // Fine architectural drafting dot-matrix inside main card work field (below header)
+                val dotSpacing = 18.dp.toPx()
+                val dotRadius = 0.9.dp.toPx()
+                val dotColor = Color(0xFFF0DEC2).copy(alpha = if (state.isStale) 0.03f else 0.072f)
+                val dotStartX = 24.dp.toPx()
+                val dotEndX = size.width - 24.dp.toPx()
+                val dotStartY = 72.dp.toPx()
+                val dotEndY = size.height - 20.dp.toPx()
+                var dy = dotStartY
+                while (dy <= dotEndY) {
+                    var dx = dotStartX
+                    while (dx <= dotEndX) {
+                        drawCircle(color = dotColor, radius = dotRadius, center = Offset(dx, dy))
+                        dx += dotSpacing
+                    }
+                    dy += dotSpacing
+                }
+
+                // 2. Render Compose card content cleanly above the textured lacquer base
+                drawContent()
+
+                // 3. Double-bevel oiled-walnut & brushed-brass outer frame + stepped mortise-tenon corners
+                val outerShadowW = 1.4.dp.toPx()
+                drawRoundRect(
+                    color = Color(0xFF070504).copy(alpha = 0.72f),
+                    topLeft = Offset(outerShadowW * 0.5f, outerShadowW * 0.5f),
+                    size = Size(size.width - outerShadowW, size.height - outerShadowW),
+                    cornerRadius = cr,
+                    style = Stroke(width = outerShadowW),
+                )
+                val frameW = 3.2.dp.toPx()
+                val frameOff = frameW * 0.5f + 0.4.dp.toPx()
                 drawRoundRect(
                     brush = CarvedWalnutFrameBrush,
-                    topLeft = Offset(frameW * 0.5f, frameW * 0.5f),
-                    size = Size(size.width - frameW, size.height - frameW),
-                    cornerRadius = cr,
+                    topLeft = Offset(frameOff, frameOff),
+                    size = Size(size.width - frameOff * 2f, size.height - frameOff * 2f),
+                    cornerRadius = CornerRadius(23.dp.toPx(), 23.dp.toPx()),
                     style = Stroke(width = frameW),
                 )
-                // Inset walnut rail & 4 crisp mitered L-shaped corner joinery accents
-                val inset = 7.dp.toPx()
-                val arm = 18.dp.toPx()
-                val strokeW = 2.2.dp.toPx()
-                val cornerAlpha = if (state.isStale) 0.28f else 0.84f
-                val miterColor = MiterJoineryGold.copy(alpha = cornerAlpha)
-                val innerRailColor = Color(0xFF8C562E).copy(alpha = if (state.isStale) 0.18f else 0.48f)
-
+                // Crisp inner top bevel highlight catching warm gallery light
+                val bevelInset = frameW + 2.dp.toPx()
                 drawRoundRect(
-                    color = innerRailColor,
-                    topLeft = Offset(inset, inset),
-                    size = Size(size.width - inset * 2f, size.height - inset * 2f),
-                    cornerRadius = CornerRadius(17.dp.toPx(), 17.dp.toPx()),
-                    style = Stroke(width = 1.dp.toPx()),
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color(0xFFFFE5B8).copy(alpha = if (state.isStale) 0.14f else 0.34f),
+                            Color(0xFF8C562E).copy(alpha = if (state.isStale) 0.12f else 0.30f),
+                            Color.Black.copy(alpha = 0.40f),
+                        )
+                    ),
+                    topLeft = Offset(bevelInset, bevelInset),
+                    size = Size(size.width - bevelInset * 2f, size.height - bevelInset * 2f),
+                    cornerRadius = CornerRadius(19.dp.toPx(), 19.dp.toPx()),
+                    style = Stroke(width = 1.1.dp.toPx()),
                 )
+
+                // Stepped mortise-tenon geometric corner notches & brass tenon-key pins
+                val inset = 7.5.dp.toPx()
+                val arm = 18.dp.toPx()
+                val notchStep = 5.dp.toPx()
+                val strokeW = 2.2.dp.toPx()
+                val cornerAlpha = if (state.isStale) 0.30f else 0.90f
+                val miterColor = MiterJoineryGold.copy(alpha = cornerAlpha)
+                val pinSize = 3.2.dp.toPx()
 
                 val l = inset + 2f
                 val t = inset + 2f
                 val r = size.width - inset - 2f
                 val b = size.height - inset - 2f
 
-                // Top-left mitered wood joint
+                // Top-left mortise-tenon notch
                 drawLine(miterColor, Offset(l, t + arm), Offset(l, t), strokeW, StrokeCap.Round)
                 drawLine(miterColor, Offset(l, t), Offset(l + arm, t), strokeW, StrokeCap.Round)
-                // Top-right mitered wood joint
+                drawLine(semanticAccent.copy(alpha = cornerAlpha * 0.72f), Offset(l + notchStep, t + notchStep), Offset(l + notchStep + 7.dp.toPx(), t + notchStep), 1.2.dp.toPx(), StrokeCap.Round)
+                drawRect(color = miterColor, topLeft = Offset(l - 1f, t - 1f), size = Size(pinSize, pinSize))
+
+                // Top-right mortise-tenon notch
                 drawLine(miterColor, Offset(r - arm, t), Offset(r, t), strokeW, StrokeCap.Round)
                 drawLine(miterColor, Offset(r, t), Offset(r, t + arm), strokeW, StrokeCap.Round)
-                // Bottom-left mitered wood joint
+                drawLine(semanticAccent.copy(alpha = cornerAlpha * 0.72f), Offset(r - notchStep - 7.dp.toPx(), t + notchStep), Offset(r - notchStep, t + notchStep), 1.2.dp.toPx(), StrokeCap.Round)
+                drawRect(color = miterColor, topLeft = Offset(r - pinSize + 1f, t - 1f), size = Size(pinSize, pinSize))
+
+                // Bottom-left mortise-tenon notch
                 drawLine(miterColor, Offset(l, b - arm), Offset(l, b), strokeW, StrokeCap.Round)
                 drawLine(miterColor, Offset(l, b), Offset(l + arm, b), strokeW, StrokeCap.Round)
-                // Bottom-right mitered wood joint
+                drawRect(color = miterColor, topLeft = Offset(l - 1f, b - pinSize + 1f), size = Size(pinSize, pinSize))
+
+                // Bottom-right mortise-tenon notch
                 drawLine(miterColor, Offset(r - arm, b), Offset(r, b), strokeW, StrokeCap.Round)
                 drawLine(miterColor, Offset(r, b), Offset(r, b - arm), strokeW, StrokeCap.Round)
+                drawRect(color = miterColor, topLeft = Offset(r - pinSize + 1f, b - pinSize + 1f), size = Size(pinSize, pinSize))
             },
         ) {
             Column(
@@ -157,16 +260,39 @@ fun SunMaoCardView(
                     .padding(start = 16.dp, end = 20.dp, top = 10.dp, bottom = 10.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                // Top grab bar (48dp height for ergonomic gaze-pinch drag) with warm walnut-and-brass header tint
+                // Top grab bar (48dp height for ergonomic gaze-pinch drag) with brushed-brass & walnut header + semantic accent strip
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF5A371E).copy(alpha = 0.42f))
+                        .background(HeaderWalnutBrassBrush)
+                        .drawWithContent {
+                            drawContent()
+                            // Subtle brushed-brass top highlight & semantic category bottom accent trim
+                            drawLine(
+                                color = Color(0xFFFFE5B8).copy(alpha = 0.28f),
+                                start = Offset(10.dp.toPx(), 1.dp.toPx()),
+                                end = Offset(size.width - 10.dp.toPx(), 1.dp.toPx()),
+                                strokeWidth = 1.dp.toPx(),
+                            )
+                            drawLine(
+                                brush = Brush.horizontalGradient(
+                                    colorStops = arrayOf(
+                                        0.00f to semanticAccent.copy(alpha = 0.92f),
+                                        0.38f to semanticAccent.copy(alpha = 0.56f),
+                                        1.00f to MiterJoineryGold.copy(alpha = 0.24f),
+                                    )
+                                ),
+                                start = Offset(4.dp.toPx(), size.height - 1.4.dp.toPx()),
+                                end = Offset(size.width - 4.dp.toPx(), size.height - 1.4.dp.toPx()),
+                                strokeWidth = 2.2.dp.toPx(),
+                                cap = StrokeCap.Round,
+                            )
+                        }
                         .border(
                             width = 1.dp,
-                            color = MiterJoineryGold.copy(alpha = 0.34f),
+                            color = MiterJoineryGold.copy(alpha = 0.42f),
                             shape = RoundedCornerShape(12.dp),
                         )
                         .pointerInput(state.slotIndex, state.instanceId) {
@@ -198,13 +324,10 @@ fun SunMaoCardView(
                     ) {
                         Box(
                             modifier = Modifier
-                                .width(4.dp)
+                                .width(4.5.dp)
                                 .height(22.dp)
                                 .clip(RoundedCornerShape(2.dp))
-                                .background(
-                                    if (state.isStale) SpatialGlassPalette.CrimsonAlert
-                                    else Color.White.copy(alpha = 0.58f)
-                                ),
+                                .background(semanticAccent),
                         )
                         Text(
                             text = state.title,
@@ -262,7 +385,8 @@ fun SunMaoCardView(
                                 modifier = Modifier
                                     .heightIn(min = 44.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(Color.White.copy(alpha = 0.18f))
+                                    .background(Color(0xFF1A120D).copy(alpha = 0.66f))
+                                    .border(1.dp, MiterJoineryGold.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
                                     .clickable { onCycleParam() }
                                     .padding(horizontal = 14.dp, vertical = 8.dp)
                                     .semantics { contentDescription = "调节 ${state.title}" },
@@ -274,7 +398,7 @@ fun SunMaoCardView(
                                         fontSize = 17.sp,
                                         fontWeight = FontWeight.Medium,
                                     ),
-                                    color = Color.White,
+                                    color = Color(0xFFFFF4DC),
                                     maxLines = 1,
                                 )
                             }
@@ -534,7 +658,16 @@ private fun EditableTableSourceVisual(
         modifier = Modifier
             .fillMaxSize()
             .clip(RoundedCornerShape(14.dp))
-            .background(SpatialGlassPalette.ThermalPaper)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        SpatialGlassPalette.ThermalPaperTop,
+                        SpatialGlassPalette.ThermalPaperMid,
+                        SpatialGlassPalette.ThermalPaperBottom,
+                    )
+                )
+            )
+            .border(1.dp, Color(0xFFB59F82).copy(alpha = 0.55f), RoundedCornerShape(14.dp))
             .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -636,8 +769,8 @@ private fun PaperEditChip(text: String, desc: String, onClick: () -> Unit) {
             modifier = Modifier
                 .fillMaxSize()
                 .clip(RoundedCornerShape(8.dp))
-                .background(SpatialGlassPalette.ThermalInk.copy(alpha = 0.14f))
-                .border(1.dp, SpatialGlassPalette.ThermalInk.copy(alpha = 0.24f), RoundedCornerShape(8.dp)),
+                .background(Color(0xFFE3D8C5))
+                .border(1.dp, Color(0xFF9E8A70).copy(alpha = 0.55f), RoundedCornerShape(8.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -708,7 +841,8 @@ private fun FilterTableVisual(table: DataValue.Table) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(Color.White.copy(alpha = 0.10f))
+                        .background(CardRowLacquerBg)
+                        .border(0.8.dp, CardRowLacquerBorder, RoundedCornerShape(8.dp))
                         .padding(horizontal = 12.dp, vertical = 5.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
@@ -797,7 +931,8 @@ private fun CompactTableVisual(table: DataValue.Table) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(Color.White.copy(alpha = 0.10f))
+                        .background(CardRowLacquerBg)
+                        .border(0.8.dp, CardRowLacquerBorder, RoundedCornerShape(8.dp))
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {

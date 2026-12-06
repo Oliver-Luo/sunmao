@@ -66,8 +66,8 @@ fun ToolChestDrawerView(
     PicoTheme {
         GlassPanelFrame(
             cornerRadius = 26.dp,
-            scrimAlpha = 0.74f,
-            highlightAccent = null,
+            scrimAlpha = 0.95f,
+            highlightAccent = SpatialGlassPalette.BrushedBrassMain,
         ) {
             Column(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp),
@@ -313,8 +313,8 @@ private fun TenonDrawerColumn(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.06f))
-            .border(1.dp, accent.copy(alpha = 0.38f), RoundedCornerShape(16.dp))
+            .background(Color(0xFF231B16).copy(alpha = 0.78f))
+            .border(1.dp, accent.copy(alpha = 0.44f), RoundedCornerShape(16.dp))
             .padding(horizontal = 12.dp, vertical = 10.dp)
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -334,8 +334,8 @@ private fun TenonDrawerColumn(
                     .heightIn(min = 46.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(
-                        if (unlocked) Color.White.copy(alpha = 0.14f)
-                        else Color.White.copy(alpha = 0.05f)
+                        if (unlocked) Color(0xFF332720).copy(alpha = 0.88f)
+                        else Color(0xFF1A1411).copy(alpha = 0.56f)
                     )
                     .clickable(enabled = unlocked) { onSpawnCard(card.id) }
                     .padding(horizontal = 14.dp, vertical = 8.dp)

@@ -195,13 +195,8 @@ class SunMaoController {
     private val currentExtraY = FloatArray(MAX_CARD_SLOTS) { 0f }
     private val hiddenSlotMask = BooleanArray(MAX_CARD_SLOTS)
 
-    // Default non-overlapping Room Widget poses (offset clearly away from workbench chain!)
-    private val widgetPoses = linkedMapOf(
-        WIDGET_POSTER to SavedWidgetPose(WIDGET_POSTER, x = 0.72f, y = 1.86f, z = -1.46f, pitchDeg = 0f, scale = 1.32f, visible = false),
-        WIDGET_GAUGE to SavedWidgetPose(WIDGET_GAUGE, x = -0.62f, y = 1.24f, z = -1.00f, pitchDeg = -18f, scale = 1.0f, visible = false),
-        WIDGET_RECEIPT to SavedWidgetPose(WIDGET_RECEIPT, x = 0.64f, y = 1.26f, z = -1.02f, pitchDeg = -12f, scale = 1.0f, visible = false),
-        WIDGET_CHIME to SavedWidgetPose(WIDGET_CHIME, x = -0.74f, y = 1.92f, z = -1.40f, pitchDeg = 0f, scale = 1.35f, visible = false),
-    )
+    // Default non-overlapping Room Widget poses (verified clear of all cards & dock across eye heights 1.45–1.70m)
+    private val widgetPoses = LinkedHashMap<String, SavedWidgetPose>(DEFAULT_WIDGET_POSES)
 
     // Apprentice Blueprint, Tool-Chest progression & 1-level reusable Lu Ban compound blocks
     private var activeBlueprintIndex: Int = 1
@@ -1965,5 +1960,12 @@ class SunMaoController {
         const val WIDGET_GAUGE = "widget_desk_gauge"
         const val WIDGET_RECEIPT = "widget_receipt_strip"
         const val WIDGET_CHIME = "widget_wood_chime"
+
+        val DEFAULT_WIDGET_POSES: Map<String, SavedWidgetPose> = linkedMapOf(
+            WIDGET_POSTER to SavedWidgetPose(WIDGET_POSTER, x = 0.84f, y = 1.98f, z = -1.46f, pitchDeg = 0f, scale = 1.28f, visible = false),
+            WIDGET_GAUGE to SavedWidgetPose(WIDGET_GAUGE, x = -0.76f, y = 1.18f, z = -1.10f, pitchDeg = -18f, scale = 0.98f, visible = false),
+            WIDGET_RECEIPT to SavedWidgetPose(WIDGET_RECEIPT, x = 0.84f, y = 1.17f, z = -1.14f, pitchDeg = -12f, scale = 0.96f, visible = false),
+            WIDGET_CHIME to SavedWidgetPose(WIDGET_CHIME, x = -0.80f, y = 2.04f, z = -1.40f, pitchDeg = 0f, scale = 1.24f, visible = false),
+        )
     }
 }

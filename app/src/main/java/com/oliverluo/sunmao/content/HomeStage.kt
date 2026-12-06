@@ -85,7 +85,10 @@ fun HomeStage() {
     val chimeSizePx = remember(density, converter) { metersToIntSize(CHIME_WIDGET_W, CHIME_WIDGET_H) }
     val nameplateSizePx = remember(density, converter) { metersToIntSize(NAMEPLATE_W, NAMEPLATE_H) }
 
-    val glassStyle = remember { PanelRig.defaultGlassStyle(cornerRadiusDp = 26) }
+    val glassStyle = remember { PanelRig.defaultGlassStyle(cornerRadiusDp = 24) }
+    val dockStyle = remember { PanelRig.defaultGlassStyle(cornerRadiusDp = 22) }
+    val drawerStyle = remember { PanelRig.defaultGlassStyle(cornerRadiusDp = 26) }
+    val receiptStyle = remember { PanelRig.defaultGlassStyle(cornerRadiusDp = 0) }
     val plaqueStyle = remember { PanelRig.defaultGlassStyle(cornerRadiusDp = 14) }
 
     DisposableEffect(controller) {
@@ -119,7 +122,7 @@ fun HomeStage() {
                 }
             }
 
-            AttachmentPanel(id = DOCK_ID, style = glassStyle, size = dockSizePx) {
+            AttachmentPanel(id = DOCK_ID, style = dockStyle, size = dockSizePx) {
                 SunMaoDockView(
                     state = controller.dockState.value,
                     onToggleDrawer = controller::toggleToolChestDrawer,
@@ -133,7 +136,7 @@ fun HomeStage() {
                 )
             }
 
-            AttachmentPanel(id = DRAWER_ID, style = glassStyle, size = drawerSizePx) {
+            AttachmentPanel(id = DRAWER_ID, style = drawerStyle, size = drawerSizePx) {
                 ToolChestDrawerView(
                     state = controller.drawerState.value,
                     onSpawnCard = controller::spawnFromDrawer,
@@ -145,7 +148,7 @@ fun HomeStage() {
                 )
             }
 
-            AttachmentPanel(id = GHOST_ID, style = glassStyle, size = cardSizePx) {
+            AttachmentPanel(id = GHOST_ID, style = drawerStyle, size = cardSizePx) {
                 GhostBlueprintView(
                     state = controller.ghostState.value,
                     onSeatGhost = controller::seatGhostBlueprintCard,
@@ -160,7 +163,7 @@ fun HomeStage() {
                 DeskGaugeWidgetView(state = controller.deskGaugeState.value)
             }
 
-            AttachmentPanel(id = WIDGET_RECEIPT_ID, style = glassStyle, size = receiptSizePx) {
+            AttachmentPanel(id = WIDGET_RECEIPT_ID, style = receiptStyle, size = receiptSizePx) {
                 ReceiptWidgetView(state = controller.receiptWidgetState.value)
             }
 
