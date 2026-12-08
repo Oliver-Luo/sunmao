@@ -37,7 +37,7 @@ google-services.json
 # VibeLab local publishing workspace & local env
 /assets/
 .vibelab/
-.pico-env.json
+/.pico-env.json
 .env
 .env.*
 *.aab
