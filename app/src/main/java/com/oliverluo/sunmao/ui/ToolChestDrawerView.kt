@@ -1,5 +1,6 @@
 package com.oliverluo.sunmao.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -23,7 +25,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -164,6 +171,35 @@ fun ToolChestDrawerView(
                         state = state,
                         onSpawnCard = onSpawnCard,
                         modifier = Modifier.weight(1.30f),
+                    )
+                }
+
+                // Concise I/O contract guide in footer strip (utilizes bottom breathing space for immediate clarity)
+                val activeBp = ApprenticeBlueprints.byIndex(state.activeBlueprintIndex)
+                val targetCard = CardCatalog.byId(activeBp.taughtCardId)
+                val guideText = if (targetCard != null) {
+                    "轻点卡片自动入座 · 当前图谱推荐：${targetCard.title}　${formatCardIoSignature(targetCard)}"
+                } else {
+                    "轻点卡片自动入座 · 例如 求和　表格 → 数值"
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF1F1713).copy(alpha = 0.85f))
+                        .border(1.dp, SpatialGlassPalette.BrushedBrassMain.copy(alpha = 0.30f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = guideText,
+                        style = PicoTheme.typography.labelLarge.copy(
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        color = Color(0xFFF3E2C3),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
 
@@ -328,6 +364,7 @@ private fun TenonDrawerColumn(
         for (card in cards) {
             val unlocked = state.unlockAllMode || card.id in state.unlockedCardIds
             val dualHint = if (card.isTwoInput) " · 双入" else ""
+            val rowIoHint = formatCompactIoHint(card)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -337,35 +374,122 @@ private fun TenonDrawerColumn(
                         if (unlocked) Color(0xFF332720).copy(alpha = 0.88f)
                         else Color(0xFF1A1411).copy(alpha = 0.56f)
                     )
+                    .border(
+                        width = 0.8.dp,
+                        color = if (unlocked) accent.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.08f),
+                        shape = RoundedCornerShape(10.dp),
+                    )
                     .clickable(enabled = unlocked) { onSpawnCard(card.id) }
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
                     .semantics { contentDescription = "取出卡片 ${card.title}" },
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = "${card.title}$dualHint",
-                    style = PicoTheme.typography.bodyMedium.copy(
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                    color = if (unlocked) Color.White else Color.White.copy(alpha = 0.44f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Row(
                     modifier = Modifier.weight(1f),
-                )
-                if (!unlocked) {
-                    Spacer(modifier = Modifier.width(6.dp))
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                ) {
+                    TenonShapeGlyph(
+                        type = card.primaryTenonGroup,
+                        color = if (unlocked) accent else accent.copy(alpha = 0.36f),
+                    )
                     Text(
-                        text = "锁",
-                        style = PicoTheme.typography.labelMedium.copy(
+                        text = "${card.title}$dualHint",
+                        style = PicoTheme.typography.bodyMedium.copy(
                             fontSize = 17.sp,
                             fontWeight = FontWeight.Medium,
                         ),
+                        color = if (unlocked) Color.White else Color.White.copy(alpha = 0.44f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                if (!unlocked) {
+                    Text(
+                        text = "锁",
+                        style = PicoTheme.typography.labelMedium.copy(
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
                         color = Color.White.copy(alpha = 0.50f),
+                    )
+                } else {
+                    Text(
+                        text = rowIoHint,
+                        style = PicoTheme.typography.labelSmall.copy(
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        color = SpatialGlassPalette.TextSecondary,
+                        maxLines = 1,
                     )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun TenonShapeGlyph(type: PortType, color: Color) {
+    Canvas(modifier = Modifier.size(16.dp)) {
+        val c = Offset(size.width * 0.5f, size.height * 0.5f)
+        val r = size.minDimension * 0.38f
+        val stroke = Stroke(width = 2.dp.toPx())
+        when (type) {
+            PortType.TABLE -> {
+                drawRoundRect(
+                    color = color.copy(alpha = 0.24f),
+                    topLeft = Offset(c.x - r, c.y - r),
+                    size = Size(r * 2f, r * 2f),
+                    cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx()),
+                )
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(c.x - r, c.y - r),
+                    size = Size(r * 2f, r * 2f),
+                    cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx()),
+                    style = stroke,
+                )
+            }
+            PortType.IMAGE -> rotate(degrees = 45f, pivot = c) {
+                val dr = r * 0.88f
+                drawRoundRect(
+                    color = color.copy(alpha = 0.24f),
+                    topLeft = Offset(c.x - dr, c.y - dr),
+                    size = Size(dr * 2f, dr * 2f),
+                    cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx()),
+                )
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(c.x - dr, c.y - dr),
+                    size = Size(dr * 2f, dr * 2f),
+                    cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx()),
+                    style = stroke,
+                )
+            }
+            PortType.NUMBER -> {
+                drawCircle(color = color.copy(alpha = 0.24f), radius = r, center = c)
+                drawCircle(color = color, radius = r, center = c, style = stroke)
+            }
+        }
+    }
+}
+
+private fun formatCardIoSignature(card: CardDefinition): String {
+    val inStr = if (card.inputPorts.isEmpty()) "数据源" else card.inputPorts.joinToString("+") { it.labelZh }
+    val outStr = card.outputType?.labelZh ?: "空间输出"
+    return "$inStr → $outStr"
+}
+
+private fun formatCompactIoHint(card: CardDefinition): String {
+    val inStr = when {
+        card.inputPorts.isEmpty() -> "源"
+        card.inputPorts.size == 2 -> "双${card.inputPorts[0].labelZh.take(1)}"
+        else -> card.inputPorts[0].labelZh.take(1)
+    }
+    val outStr = card.outputType?.labelZh?.take(1) ?: "显"
+    return "$inStr→$outStr"
 }

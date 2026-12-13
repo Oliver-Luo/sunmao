@@ -61,6 +61,9 @@ data class CardSlotUiState(
     val isRepelled: Boolean,
     val isCompound: Boolean = false,
     val revision: Long,
+    val causalPulseToken: Long = 0L,
+    val causalPulseDelayMs: Int = 0,
+    val lastEditedRowIndex: Int = -1,
 )
 
 data class GhostBlueprintUiState(
@@ -83,8 +86,8 @@ data class ToolChestDrawerUiState(
 
 data class PlinthNameplateUiState(
     val visible: Boolean = false,
-    val title: String = "鲁班锁 · 八卡运转中",
-    val subtitle: String = "实时驱动空间壁画",
+    val title: String = "八卡运转中",
+    val subtitle: String = "实时驱动壁画",
     val isActiveRunning: Boolean = true,
     val pulseOn: Boolean = true,
 )
@@ -117,7 +120,7 @@ data class WoodChimeWidgetUiState(
     val visible: Boolean = false,
     val noteName: String = "C5",
     val freqHz: Double = 523.0,
-    val activeBarIndex: Int = 5,
+    val activeBarIndex: Int = 0,
     val pulseCounter: Long = 0L,
 )
 
@@ -131,7 +134,7 @@ data class DockUiState(
     val isLuBanCycleRunning: Boolean = false,
     val activeCardCount: Int = 0,
     val activeEdgeCount: Int = 0,
-    val statusZh: String = "拖动或轻点幽灵框完成首张图谱",
+    val statusZh: String = "点一下幽灵框，或从工具箱轻点卡片自动入座",
     val evalMs: Double = 0.0,
 )
 
@@ -189,11 +192,20 @@ class SunMaoController {
     private val cardIdToSlot = LinkedHashMap<String, Int>()
     private val savedCardPoses = HashMap<String, PanelPose2D>()
 
-    // Per-slot visual override arrays (zero allocations per frame)
+    // Per-slot visual override & causal wave arrays (zero allocations per frame)
     private val currentScale = FloatArray(MAX_CARD_SLOTS) { 1f }
     private val currentExtraZ = FloatArray(MAX_CARD_SLOTS) { 0f }
     private val currentExtraY = FloatArray(MAX_CARD_SLOTS) { 0f }
     private val hiddenSlotMask = BooleanArray(MAX_CARD_SLOTS)
+    private val slotFoldLocalT = FloatArray(MAX_CARD_SLOTS)
+    private val slotHasWorldOverride = BooleanArray(MAX_CARD_SLOTS)
+    private val slotWorldX = FloatArray(MAX_CARD_SLOTS)
+    private val slotWorldY = FloatArray(MAX_CARD_SLOTS)
+    private val slotWorldZ = FloatArray(MAX_CARD_SLOTS)
+    private val slotCausalToken = LongArray(MAX_CARD_SLOTS)
+    private val slotCausalDelayMs = IntArray(MAX_CARD_SLOTS)
+    private val slotEditedRowIdx = IntArray(MAX_CARD_SLOTS) { -1 }
+    private var causalWaveSeq: Long = 0L
 
     // Default non-overlapping Room Widget poses (verified clear of all cards & dock across eye heights 1.45–1.70m)
     private val widgetPoses = LinkedHashMap<String, SavedWidgetPose>(DEFAULT_WIDGET_POSES)
@@ -227,6 +239,7 @@ class SunMaoController {
     private var liveTickAccum: Float = 0f
     private var chimePulseCounter: Long = 0L
     private var lastChimeValue: Double = Double.NaN
+    private var lastChimeNoteIndex: Int = -1
     private var lastMovedSlotId: String? = null
     private var isInternalPoseUpdate: Boolean = false
     private var revisionCounter: Long = 0L
@@ -273,6 +286,11 @@ class SunMaoController {
             slotScales = currentScale,
             slotExtraZ = currentExtraZ,
             slotExtraY = currentExtraY,
+            slotFoldLocalT = slotFoldLocalT,
+            slotHasWorldOverride = slotHasWorldOverride,
+            slotWorldX = slotWorldX,
+            slotWorldY = slotWorldY,
+            slotWorldZ = slotWorldZ,
             rig = rig,
             luBanVisible = lockVisible,
             plinthVisible = showPlinth,
@@ -594,6 +612,7 @@ class SunMaoController {
                 graph.connect(req.fromId, req.toId, req.toInputSlot)
             }
             val evalMs = graph.evaluateIncremental()
+            dispatchCausalWave(graph.lastEvaluatedNodeIds)
             cardIdToSlot[node.instanceId]?.let { s ->
                 rig.get(SunMao3DScene.slotId(s))?.kickRecoil(1f, 0f, meters = 0.004f)
             }
@@ -651,6 +670,7 @@ class SunMaoController {
                 graph.connect(edge.fromId, edge.toId, edge.toInputSlot)
             }
             val evalMs = graph.evaluateIncremental()
+            dispatchCausalWave(graph.lastEvaluatedNodeIds)
             refreshAllUi(statusZh = "八卡实时有向无环图已就绪 · 轻点「鲁班锁」折叠 (${formatMs(evalMs)})")
             audio.playMortiseSnap(PortType.IMAGE)
 
@@ -1114,9 +1134,11 @@ class SunMaoController {
         val node = graph.nodes[cid] ?: return
         val next = (node.paramValue + delta).coerceIn(0.0, 100.0)
         val evalMs = graph.setParam(cid, next)
+        val evaluated = graph.lastEvaluatedNodeIds
+        dispatchCausalWave(evaluated)
         rig.get(SunMao3DScene.slotId(slotIndex))?.kickRecoil(0f, 1f, meters = 0.002f)
         audio.playMarimbaPulse(next.toInt() / 5, PortType.NUMBER)
-        refreshAllUi(statusZh = "${node.definition.title} → ${next.toInt()} (${formatMs(evalMs)})")
+        refreshAffectedUi(evaluated, statusZh = "${node.definition.title} → ${next.toInt()} (${formatMs(evalMs)})")
         persistWorkbenchState()
     }
 
@@ -1125,8 +1147,10 @@ class SunMaoController {
         val node = graph.nodes[cid] ?: return
         val nextRunning = if (node.secondaryParam >= 0.5) 0.0 else 1.0
         graph.setSecondaryParam(cid, nextRunning)
+        val evaluated = graph.lastEvaluatedNodeIds
+        dispatchCausalWave(evaluated)
         audio.playMortiseSnap(PortType.NUMBER)
-        refreshAllUi(statusZh = if (nextRunning >= 0.5) "番茄钟已开始倒计时" else "番茄钟已暂停")
+        refreshAffectedUi(evaluated, statusZh = if (nextRunning >= 0.5) "番茄钟已开始倒计时" else "番茄钟已暂停")
         persistWorkbenchState()
     }
 
@@ -1135,17 +1159,21 @@ class SunMaoController {
         val node = graph.nodes[cid] ?: return
         node.clockSeconds = 0.0
         graph.setSecondaryParam(cid, 1.0)
+        val evaluated = graph.lastEvaluatedNodeIds
+        dispatchCausalWave(evaluated)
         audio.playDetachTick()
-        refreshAllUi(statusZh = "番茄钟已重置")
+        refreshAffectedUi(evaluated, statusZh = "番茄钟已重置")
         persistWorkbenchState()
     }
 
     fun adjustTableRow(slotIndex: Int, rowIndex: Int, delta: Double) {
         val cid = slotToCardId.getOrNull(slotIndex) ?: return
         val evalMs = graph.updateTableRowAmount(cid, rowIndex, delta)
+        val evaluated = graph.lastEvaluatedNodeIds
+        dispatchCausalWave(evaluated, editedSlotIndex = slotIndex, editedRowIndex = rowIndex)
         rig.get(SunMao3DScene.slotId(slotIndex))?.kickRecoil(0f, 1f, meters = 0.002f)
         audio.playMarimbaPulse(rowIndex, PortType.TABLE)
-        refreshAllUi(statusZh = "已修改记账表第 ${rowIndex + 1} 行 (${formatMs(evalMs)})")
+        refreshAffectedUi(evaluated, statusZh = "已修改记账表第 ${rowIndex + 1} 行 (${formatMs(evalMs)})")
         persistWorkbenchState()
     }
 
@@ -1153,10 +1181,12 @@ class SunMaoController {
         val cid = slotToCardId.getOrNull(slotIndex) ?: return
         val node = graph.nodes[cid] ?: return
         val evalMs = graph.cycleParam(cid)
+        val evaluated = graph.lastEvaluatedNodeIds
+        dispatchCausalWave(evaluated)
         val display = node.definition.defaultParam?.formatDisplay(node.paramValue) ?: ""
         rig.get(SunMao3DScene.slotId(slotIndex))?.kickRecoil(0f, 1f, meters = 0.002f)
         audio.playMortiseSnap(node.definition.primaryTenonGroup)
-        refreshAllUi(statusZh = "${node.definition.title} → $display (${formatMs(evalMs)})")
+        refreshAffectedUi(evaluated, statusZh = "${node.definition.title} → $display (${formatMs(evalMs)})")
         persistWorkbenchState()
     }
 
@@ -1296,6 +1326,7 @@ class SunMaoController {
 
         nameplatePulseToggle = !nameplatePulseToggle
         scene3d.pulseLuBanHeart()
+        dispatchCausalWave(pulsed)
 
         // Organic marimba tick cascading through evaluated cards
         val leadNode = graph.nodes[pulsed.last()]
@@ -1360,9 +1391,24 @@ class SunMaoController {
             // Stagger each card sequentially so it folds knock-by-knock into the palm-sized block
             val startFrac = (idx.toFloat() / total.toFloat()) * 0.65f
             val localT = ((progress - startFrac) / 0.35f).coerceIn(0f, 1f)
+            slotFoldLocalT[slotIdx] = localT
 
-            if (localT >= 0.98f) {
+            if (localT <= 0.001f) {
+                hiddenSlotMask[slotIdx] = false
+                slotHasWorldOverride[slotIdx] = false
+                currentScale[slotIdx] = 1f
+                entity.enabled = true
+                val baseWorld = board.boardToWorld(handle.currentPose)
+                entity.components.get<TransformComponent>()?.apply {
+                    position = Vector3(baseWorld.x, baseWorld.y, baseWorld.z)
+                    scaleVector = Vector3(1f, 1f, 1f)
+                }
+            } else if (localT >= 0.98f) {
                 hiddenSlotMask[slotIdx] = true
+                slotHasWorldOverride[slotIdx] = true
+                slotWorldX[slotIdx] = luBanShelfWorldPos.x
+                slotWorldY[slotIdx] = luBanShelfWorldPos.y
+                slotWorldZ[slotIdx] = luBanShelfWorldPos.z
                 entity.enabled = false
                 currentScale[slotIdx] = 0.05f
             } else {
@@ -1374,6 +1420,10 @@ class SunMaoController {
                 val z = baseWorld.z + (luBanShelfWorldPos.z - baseWorld.z) * localT
                 val s = (1f - localT * 0.85f).coerceAtLeast(0.15f)
                 currentScale[slotIdx] = s
+                slotHasWorldOverride[slotIdx] = true
+                slotWorldX[slotIdx] = x
+                slotWorldY[slotIdx] = y
+                slotWorldZ[slotIdx] = z
                 entity.components.get<TransformComponent>()?.apply {
                     position = Vector3(x, y, z)
                     scaleVector = Vector3(s, s, 1f)
@@ -1392,7 +1442,10 @@ class SunMaoController {
             currentScale[i] = 1f
             currentExtraZ[i] = 0f
             currentExtraY[i] = 0f
+            slotFoldLocalT[i] = 0f
+            slotHasWorldOverride[i] = false
         }
+        scene3d.clearCausalPulses()
     }
 
     private fun reconcileSpatialConnections(movedSlotId: String?) {
@@ -1469,6 +1522,7 @@ class SunMaoController {
                             isInternalPoseUpdate = false
                         }
                         audio.playMortiseSnap(conn.edge.portType)
+                        dispatchCausalWave(graph.lastEvaluatedNodeIds)
                         val seamBoardX = (leftRect.pose.x + leftRect.width * 0.5f + rightRect.pose.x - rightRect.width * 0.5f) * 0.5f
                         val seamBoardY = (leftRect.pose.y + rightRect.pose.y) * 0.5f
                         val seamWorld = board.boardToWorld(seamBoardX, seamBoardY, layer = rightRect.pose.layer, extraZ = 0.018f)
@@ -1635,6 +1689,51 @@ class SunMaoController {
         }
     }
 
+    private fun dispatchCausalWave(
+        evaluatedOrder: List<String>,
+        editedSlotIndex: Int = -1,
+        editedRowIndex: Int = -1,
+    ) {
+        if (evaluatedOrder.isEmpty()) return
+        val hopDepths = graph.computeHopDepths(evaluatedOrder)
+        causalWaveSeq++
+        for (cid in evaluatedOrder) {
+            val s = cardIdToSlot[cid] ?: continue
+            if (s !in 0 until MAX_CARD_SLOTS) continue
+            val hop = hopDepths[cid] ?: 0
+            slotCausalToken[s] = causalWaveSeq
+            slotCausalDelayMs[s] = (hop * 95).coerceAtMost(420)
+            slotEditedRowIdx[s] = if (s == editedSlotIndex) editedRowIndex else -1
+        }
+        val hasImageUpdate = evaluatedOrder.any { id ->
+            val node = graph.nodes[id]
+            node?.definition?.id == CardCatalog.SINK_POSTER || graph.outputOf(id) is DataValue.ImageVal
+        }
+        scene3d.triggerCausalEdgeWave(
+            evaluatedOrder = evaluatedOrder,
+            hopDepths = hopDepths,
+            edges = graph.edges,
+            cardIdToSlot = cardIdToSlot,
+            hasImageUpdate = hasImageUpdate,
+        )
+    }
+
+    private fun refreshAffectedUi(evaluatedOrder: List<String>, statusZh: String? = null) {
+        revisionCounter++
+        if (evaluatedOrder.isEmpty()) {
+            for (i in 0 until MAX_CARD_SLOTS) refreshSlotUi(i)
+        } else {
+            for (cid in evaluatedOrder) {
+                cardIdToSlot[cid]?.let { slotIdx ->
+                    if (!hiddenSlotMask[slotIdx]) refreshSlotUi(slotIdx)
+                }
+            }
+        }
+        refreshRoomWidgets()
+        refreshPlinthNameplate()
+        refreshDockAndDrawerUi(statusOverride = statusZh)
+    }
+
     private fun refreshAllUi(statusZh: String? = null) {
         revisionCounter++
         for (i in 0 until MAX_CARD_SLOTS) refreshSlotUi(i)
@@ -1649,22 +1748,22 @@ class SunMaoController {
         plinthNameplateEntity?.enabled = show
         if (show) {
             plinthNameplateEntity?.components?.get<TransformComponent>()?.apply {
-                // Mounted proudly on the front walnut apron below the overhanging tabletop lip (zero overhang)
-                position = Vector3(luBanShelfWorldPos.x, 0.965f, luBanShelfWorldPos.z + 0.206f)
-                eulerAngles = EulerAngles(-12f, 0f, 0f)
+                // Compact 0.26m brass gallery plaque offset left (-0.79m) to keep > +0.032 perspective clearance from Dock
+                position = Vector3(PLINTH_NAMEPLATE_WORLD_X, PLINTH_NAMEPLATE_WORLD_Y, PLINTH_NAMEPLATE_WORLD_Z)
+                eulerAngles = EulerAngles(PLINTH_NAMEPLATE_PITCH_DEG, 0f, 0f)
                 scaleVector = Vector3(1f, 1f, 1f)
             }
             val memberCount = lock?.memberNodeIds?.size ?: luBanMemberIds.size.takeIf { it > 0 } ?: 8
             val countZh = if (memberCount == 8) "八" else memberCount.toString()
             val (title, sub, active) = when {
                 lock?.isCollapsed == true && luBanFoldProgress > 0.7f ->
-                    Triple("鲁班锁 · ${countZh}卡运转中", "实时流光驱动空间壁画", true)
+                    Triple("${countZh}卡运转中", "实时驱动壁画", true)
                 luBanFoldTarget > 0.5f ->
-                    Triple("鲁班锁 · 逐榫收拢中", "${countZh}卡木榫归位展台", true)
+                    Triple("逐榫收拢中", "${countZh}卡归位展台", true)
                 luBanCycleActive ->
-                    Triple("鲁班锁 · ${countZh}卡运转中", "空中八卡与展台循环联动", true)
+                    Triple("${countZh}卡运转中", "展台循环联动", true)
                 else ->
-                    Triple("鲁班锁 · 展台就绪", "轻点收拢入榫", false)
+                    Triple("鲁班锁展台", "轻点收拢入榫", false)
             }
             plinthNameplateState.value = PlinthNameplateUiState(
                 visible = true,
@@ -1715,6 +1814,9 @@ class SunMaoController {
             isRepelled = repelledSlots.containsKey(slotIndex),
             isCompound = node.definition.isCompound,
             revision = revisionCounter,
+            causalPulseToken = slotCausalToken[slotIndex],
+            causalPulseDelayMs = slotCausalDelayMs[slotIndex],
+            lastEditedRowIndex = slotEditedRowIdx[slotIndex],
         )
     }
 
@@ -1778,21 +1880,24 @@ class SunMaoController {
             receiptWidgetState.value = receiptWidgetState.value.copy(visible = false)
         }
 
-        // 4. Wood Chime Room Widget (upper-left acoustic marimba bar)
+        // 4. Wood Chime Room Widget (upper-left acoustic marimba bar — unified display, lit bar & audio index!)
         val chimeNode = graph.nodes.values.lastOrNull { it.definition.id == CardCatalog.SINK_CHIME }
         val chimeNum = chimeNode?.let { graph.outputOf(it.instanceId) as? DataValue.NumberVal }
         applyWidgetTransform(WIDGET_CHIME, woodChimeEntity, visible = chimeNum != null)
         if (chimeNum != null) {
-            if (chimeNum.value != lastChimeValue) {
+            val noteIndex = CardCatalog.resolveChimeNoteIndex(chimeNum)
+            val barIdx = CardCatalog.resolveChimeBarIndex(noteIndex)
+            if (chimeNum.value != lastChimeValue || noteIndex != lastChimeNoteIndex) {
                 lastChimeValue = chimeNum.value
+                lastChimeNoteIndex = noteIndex
                 chimePulseCounter++
-                audio.playWoodChimeSink(chimeNum.value)
+                audio.playWoodChimeNote(noteIndex)
             }
-            val barIdx = kotlin.math.abs(chimeNum.value.toInt()).mod(5)
-            val freq = chimeNum.label.removeSuffix("Hz").toDoubleOrNull() ?: 523.0
+            val freq = chimeNum.label.removeSuffix("Hz").toDoubleOrNull()
+                ?: CardCatalog.pentatonicNotes[noteIndex].second
             woodChimeState.value = WoodChimeWidgetUiState(
                 visible = true,
-                noteName = chimeNum.unit.ifBlank { "C5" },
+                noteName = chimeNum.unit.ifBlank { CardCatalog.pentatonicNotes[noteIndex].first },
                 freqHz = freq,
                 activeBarIndex = barIdx,
                 pulseCounter = chimePulseCounter,
@@ -1932,8 +2037,15 @@ class SunMaoController {
     private fun isWallWidgetOnlyNode(defId: String): Boolean = defId == CardCatalog.SINK_POSTER
 
     private fun clearSlotMappings() {
-        for (i in 0 until MAX_CARD_SLOTS) slotToCardId[i] = null
+        for (i in 0 until MAX_CARD_SLOTS) {
+            slotToCardId[i] = null
+            slotCausalToken[i] = 0L
+            slotCausalDelayMs[i] = 0
+            slotEditedRowIdx[i] = -1
+        }
         cardIdToSlot.clear()
+        lastChimeValue = Double.NaN
+        lastChimeNoteIndex = -1
     }
 
     private fun firstFreeSlot(): Int? = (0 until MAX_CARD_SLOTS).firstOrNull { slotToCardId[it] == null }

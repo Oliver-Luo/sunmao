@@ -45,9 +45,20 @@ const val PLINTH_TOP_Y: Float = 1.060f
 const val LUBAN_HERO_WORLD_Y: Float = 1.265f
 const val LUBAN_PLINTH_WORLD_X: Float = -0.74f
 const val LUBAN_PLINTH_WORLD_Z: Float = -1.48f
-private const val OPEN_WIRE_SEGMENTS: Int = 6
+const val PLINTH_NAMEPLATE_W: Float = 0.26f
+const val PLINTH_NAMEPLATE_H: Float = 0.108f
+const val PLINTH_NAMEPLATE_WORLD_X: Float = -0.79f
+const val PLINTH_NAMEPLATE_WORLD_Y: Float = 0.965f
+const val PLINTH_NAMEPLATE_WORLD_Z: Float = LUBAN_PLINTH_WORLD_Z + 0.206f
+const val PLINTH_NAMEPLATE_PITCH_DEG: Float = -12f
+internal const val ADJACENT_SEAM_MAX_M: Float = 0.035f
+internal const val SHORT_ARC_MAX_M: Float = 0.18f
+internal const val SHORT_WIRE_SEGMENTS: Int = 3
+internal const val OPEN_WIRE_SEGMENTS: Int = 6
+private const val CONDUIT_BASE_THICKNESS_M: Float = 0.005f
 private const val LUBAN_ARC_SEGMENTS: Int = 10
-private const val LUBAN_ARC_PULSES: Int = 4
+private const val LUBAN_ARC_PULSES: Int = 3
+private const val MAX_EDGE_PULSES: Int = 32
 
 /**
  * Zero-allocation 3D spatial joinery, DAG wire conduits, and palm-sized Lu Ban Lock renderer.
@@ -98,14 +109,31 @@ class SunMao3DScene(
     private var snapSparkPool: EntityPool? = null
     private var luBanRig: LuBanBurrRig? = null
 
-    // Shared runtime-swapped luminous materials & batched static meshes; closed in dispose()
+    // Shared runtime-swapped luminous & calm-idle materials & batched static meshes; closed in dispose()
     private val activeTypeMaterials = HashMap<PortType, UnlitMaterial>()
+    private val idleTypeMaterials = HashMap<PortType, UnlitMaterial>()
     private val ownedStaticMeshes = ArrayList<MeshResource>(4)
     private val ownedStaticMaterials = ArrayList<Material>(12)
     private var sparkGoldMat: UnlitMaterial? = null
     private var sparkAmberMat: UnlitMaterial? = null
+    private var heroArcConduitMat: UnlitMaterial? = null
+    private var heroLeadBeadMat: UnlitMaterial? = null
+    private var heroTrailBeadMat: UnlitMaterial? = null
     private val activeConduits = ArrayList<Entity>(CONDUIT_POOL_CAPACITY)
     private val activePulseBeads = ArrayList<Entity>(PULSE_BEAD_POOL_CAPACITY)
+
+    // Pre-allocated zero-allocation frame scratch & real causal edge-pulse arrays
+    private val rightSnappedSlots = BooleanArray(MAX_CARD_SLOTS)
+    private val slotPulseGlow = FloatArray(MAX_CARD_SLOTS)
+    private val edgePulseActive = BooleanArray(MAX_EDGE_PULSES)
+    private val edgePulseFromSlot = IntArray(MAX_EDGE_PULSES)
+    private val edgePulseToSlot = IntArray(MAX_EDGE_PULSES)
+    private val edgePulseInputSlot = IntArray(MAX_EDGE_PULSES)
+    private val edgePulseDelay = FloatArray(MAX_EDGE_PULSES)
+    private val edgePulseProgress = FloatArray(MAX_EDGE_PULSES)
+    private val edgeSegPlan = IntArray(MAX_EDGE_PULSES)
+    private val edgeFoldFade = FloatArray(MAX_EDGE_PULSES)
+    private val edgeMatchedPulse = IntArray(MAX_EDGE_PULSES)
 
     // Pre-allocated primitive arrays for zero-allocation wood-dust snap spark bursts
     private val sparkEntities = arrayOfNulls<Entity>(SNAP_SPARK_POOL_CAPACITY)
@@ -121,7 +149,13 @@ class SunMao3DScene(
     private val sparkSpin = FloatArray(SNAP_SPARK_POOL_CAPACITY)
 
     private var elapsedTime: Float = 0f
-    private var pulsePhase: Float = 0f
+    private var arcPhase: Float = 0f
+    private var luBanYawDeg: Float = 28f
+    private var luBanSettlePauseSec: Float = 0f
+    private var prevLuBanT: Float = 0f
+    private var heroArcWaveActive: Boolean = false
+    private var heroArcWaveProgress: Float = 0f
+    private var lastHeroImageUpdateSec: Float = -10f
     private var lockHeartPulse: Float = 0f
     private var lastWatermarkCount: Int = -1
 
@@ -143,18 +177,18 @@ class SunMao3DScene(
         val imageJawWingMesh = MeshResource.createBox(Vector3(0.036f, 0.014f, 0.022f), cornerRadius = 0.003f)
         val imagePocketMesh = MeshResource.createBox(Vector3(0.020f, 0.020f, 0.016f), cornerRadius = 0.002f)
 
-        // NUMBER: Cyan Round Dowel Tenon + Sculpted Ring Socket
-        val numberBallMesh = MeshResource.createSphere(0.021f)
-        val numberStemMesh = MeshResource.createCylinder(0.022f, 0.009f)
-        val numberBeltMesh = MeshResource.createTorus(0.018f, 0.004f)
-        val numberSocketRingMesh = MeshResource.createTorus(0.024f, 0.008f)
-        val numberSocketWellMesh = MeshResource.createCylinder(0.014f, 0.018f)
+        // NUMBER: Cyan Round Dowel Tenon + Sculpted Ring Socket (17.5mm crisp dowel ball, no seam blob)
+        val numberBallMesh = MeshResource.createSphere(0.0175f)
+        val numberStemMesh = MeshResource.createCylinder(0.020f, 0.0085f)
+        val numberBeltMesh = MeshResource.createTorus(0.016f, 0.0034f)
+        val numberSocketRingMesh = MeshResource.createTorus(0.022f, 0.007f)
+        val numberSocketWellMesh = MeshResource.createCylinder(0.014f, 0.016f)
 
         // Crimson (#FF5A4D) Stale / Repulsion Halo
         val crimsonRingMesh = MeshResource.createTorus(0.028f, 0.0065f)
         val crimsonCoreMesh = MeshResource.createSphere(0.015f)
 
-        // ---- Hardwood + Brushed Metallic PBR Materials ----
+        // ---- Hardwood + Brushed Metallic PBR Materials (museum-craft oiled wood + restrained metallic gleam) ----
         val obsidianRecessMat = PhysicallyBasedMaterial.create().apply {
             setBaseColor(Color4(0.055f, 0.067f, 0.086f, 1.0f))
             setRoughness(0.55f)
@@ -168,23 +202,23 @@ class SunMao3DScene(
                 setBaseColor(Color4(pt.r, pt.g, pt.b, 1.0f))
                 setEmissiveColor(
                     Color4(
-                        (pt.r * 0.72f).coerceAtMost(1f),
-                        (pt.g * 0.72f).coerceAtMost(1f),
-                        (pt.b * 0.72f).coerceAtMost(1f),
+                        (pt.r * 0.16f).coerceAtMost(1f),
+                        (pt.g * 0.16f).coerceAtMost(1f),
+                        (pt.b * 0.16f).coerceAtMost(1f),
                         1.0f,
                     )
                 )
-                setRoughness(0.24f)
-                setMetallic(0.72f)
+                setRoughness(0.31f)
+                setMetallic(0.76f)
             }
         }
         val coreGlowMats = PortType.entries.associateWith { pt ->
             UnlitMaterial.create().apply {
                 setBaseColor(
                     Color4(
-                        (pt.r + 0.25f).coerceAtMost(1f),
-                        (pt.g + 0.25f).coerceAtMost(1f),
-                        (pt.b + 0.25f).coerceAtMost(1f),
+                        (pt.r * 0.92f + 0.08f).coerceAtMost(1f),
+                        (pt.g * 0.92f + 0.08f).coerceAtMost(1f),
+                        (pt.b * 0.92f + 0.08f).coerceAtMost(1f),
                         1.0f,
                     )
                 )
@@ -425,45 +459,45 @@ class SunMao3DScene(
         val topContactShadowMesh = MeshResource.createCylinder(height = 0.0016f, radius = 0.120f)
 
         val deepWalnutMat = PhysicallyBasedMaterial.create().apply {
-            setBaseColor(Color4(0.16f, 0.085f, 0.045f, 1.0f))
-            setEmissiveColor(Color4(0.032f, 0.016f, 0.007f, 1.0f))
-            setRoughness(0.28f)
-            setMetallic(0.08f)
+            setBaseColor(Color4(0.15f, 0.080f, 0.042f, 1.0f))
+            setEmissiveColor(Color4(0.022f, 0.011f, 0.005f, 1.0f))
+            setRoughness(0.38f)
+            setMetallic(0.04f)
         }
         val brushedBrassMat = PhysicallyBasedMaterial.create().apply {
             setBaseColor(Color4(0.88f, 0.68f, 0.26f, 1.0f))
-            setEmissiveColor(Color4(0.16f, 0.11f, 0.03f, 1.0f))
-            setRoughness(0.20f)
+            setEmissiveColor(Color4(0.12f, 0.085f, 0.025f, 1.0f))
+            setRoughness(0.24f)
             setMetallic(0.90f)
         }
         val ebonyDeckMat = PhysicallyBasedMaterial.create().apply {
             setBaseColor(Color4(0.045f, 0.040f, 0.038f, 1.0f))
-            setRoughness(0.34f)
-            setMetallic(0.15f)
+            setRoughness(0.40f)
+            setMetallic(0.08f)
         }
         val rosewoodMat = PhysicallyBasedMaterial.create().apply {
-            setBaseColor(Color4(0.38f, 0.16f, 0.08f, 1.0f))
-            setEmissiveColor(Color4(0.085f, 0.036f, 0.014f, 1.0f))
-            setRoughness(0.26f)
-            setMetallic(0.12f)
+            setBaseColor(Color4(0.35f, 0.145f, 0.072f, 1.0f))
+            setEmissiveColor(Color4(0.038f, 0.016f, 0.007f, 1.0f))
+            setRoughness(0.37f)
+            setMetallic(0.04f)
         }
         val cedarMat = PhysicallyBasedMaterial.create().apply {
-            setBaseColor(Color4(0.62f, 0.36f, 0.17f, 1.0f))
-            setEmissiveColor(Color4(0.11f, 0.065f, 0.025f, 1.0f))
-            setRoughness(0.27f)
-            setMetallic(0.10f)
+            setBaseColor(Color4(0.56f, 0.32f, 0.15f, 1.0f))
+            setEmissiveColor(Color4(0.048f, 0.027f, 0.011f, 1.0f))
+            setRoughness(0.39f)
+            setMetallic(0.03f)
         }
         val pearwoodMat = PhysicallyBasedMaterial.create().apply {
-            setBaseColor(Color4(0.28f, 0.15f, 0.24f, 1.0f))
-            setEmissiveColor(Color4(0.10f, 0.055f, 0.12f, 1.0f))
-            setRoughness(0.25f)
-            setMetallic(0.18f)
+            setBaseColor(Color4(0.23f, 0.115f, 0.185f, 1.0f))
+            setEmissiveColor(Color4(0.030f, 0.016f, 0.028f, 1.0f))
+            setRoughness(0.36f)
+            setMetallic(0.04f)
         }
         val heartMat = UnlitMaterial.create().apply {
-            setBaseColor(Color4(0.76f, 0.62f, 1.0f, 1.0f))
+            setBaseColor(Color4(0.82f, 0.70f, 1.0f, 1.0f))
         }
         val topContactShadowMat = UnlitMaterial.create(BlendingMode.TRANSPARENT).apply {
-            setBaseColor(Color4(0.015f, 0.012f, 0.010f, 0.48f))
+            setBaseColor(Color4(0.015f, 0.012f, 0.010f, 0.33f))
         }
 
         val luBanRoot = Entity().apply {
@@ -570,39 +604,70 @@ class SunMao3DScene(
         heartMat.close()
         topContactShadowMat.close()
 
-        // Runtime-swapped luminous materials for conduits, pulse beads, and wood-dust snap sparks
+        // Runtime-swapped luminous & calm-idle materials for conduits, pulse beads, hero arc, and snap sparks
+        // MUST call toGlobal() so PICO Spatial SDK never auto-closes them when ModelComponent.materials[0] swaps!
         activeTypeMaterials.clear()
+        idleTypeMaterials.clear()
         for (pt in PortType.entries) {
             activeTypeMaterials[pt] = UnlitMaterial.create().apply {
                 setBaseColor(
                     Color4(
-                        (pt.r * 1.08f).coerceAtMost(1f),
-                        (pt.g * 1.08f).coerceAtMost(1f),
-                        (pt.b * 1.08f).coerceAtMost(1f),
+                        (pt.r * 1.06f).coerceAtMost(1f),
+                        (pt.g * 1.06f).coerceAtMost(1f),
+                        (pt.b * 1.06f).coerceAtMost(1f),
                         1.0f,
                     )
                 )
+                toGlobal()
             }
+            idleTypeMaterials[pt] = UnlitMaterial.create().apply {
+                setBaseColor(
+                    Color4(
+                        (pt.r * 0.44f + 0.05f).coerceAtMost(1f),
+                        (pt.g * 0.44f + 0.05f).coerceAtMost(1f),
+                        (pt.b * 0.44f + 0.05f).coerceAtMost(1f),
+                        1.0f,
+                    )
+                )
+                toGlobal()
+            }
+        }
+        heroArcConduitMat = UnlitMaterial.create().apply {
+            setBaseColor(Color4(0.46f, 0.30f, 0.78f, 1.0f))
+            toGlobal()
+        }
+        heroLeadBeadMat = UnlitMaterial.create().apply {
+            setBaseColor(Color4(0.94f, 0.88f, 1.0f, 1.0f))
+            toGlobal()
+        }
+        heroTrailBeadMat = UnlitMaterial.create().apply {
+            setBaseColor(Color4(0.68f, 0.48f, 0.96f, 1.0f))
+            toGlobal()
         }
         val goldSpark = UnlitMaterial.create().apply {
             setBaseColor(Color4(1.0f, 0.84f, 0.40f, 1.0f))
+            toGlobal()
         }
         val amberSpark = UnlitMaterial.create().apply {
             setBaseColor(Color4(1.0f, 0.62f, 0.24f, 1.0f))
+            toGlobal()
         }
         sparkGoldMat = goldSpark
         sparkAmberMat = amberSpark
-        val defaultMat = activeTypeMaterials.getValue(PortType.NUMBER)
+        val defaultMat = idleTypeMaterials.getValue(PortType.NUMBER)
 
-        // Pooled 3D Conduit Segments (unit length 1m along X, reused for Bézier DAG wires & Lu Ban arc)
-        val conduitMesh = MeshResource.createBox(Vector3(1.0f, 0.008f, 0.008f), cornerRadius = 0.003f)
+        // Pooled 3D Conduit Segments (unit length 1m along X, refined 5mm cross-section)
+        val conduitMesh = MeshResource.createBox(
+            Vector3(1.0f, CONDUIT_BASE_THICKNESS_M, CONDUIT_BASE_THICKNESS_M),
+            cornerRadius = 0.002f,
+        )
         conduitPool = EntityPool("DagConduits", CONDUIT_POOL_CAPACITY, root) { idx ->
             ModelEntity(conduitMesh, defaultMat).apply { setName("DagConduit_$idx") }
         }
         conduitMesh.close()
 
-        // Pooled Luminous Light-Bead Pulses (reused for Bézier DAG pulses & Lu Ban energy stream)
-        val beadMesh = MeshResource.createSphere(0.014f)
+        // Pooled Luminous Light-Bead Pulses (refined 8.5mm bead, zero seam blobbing)
+        val beadMesh = MeshResource.createSphere(0.0085f)
         pulseBeadPool = EntityPool("DagPulseBeads", PULSE_BEAD_POOL_CAPACITY, root) { idx ->
             ModelEntity(beadMesh, defaultMat).apply { setName("DagPulseBead_$idx") }
         }
@@ -688,6 +753,75 @@ class SunMao3DScene(
     }
 
     /**
+     * Triggers real causal edge-pulse beads strictly along edges belonging to the incrementally
+     * evaluated downstream subgraph (zero heap allocation, fixed-size pulse table).
+     */
+    fun triggerCausalEdgeWave(
+        evaluatedOrder: List<String>,
+        hopDepths: Map<String, Int>,
+        edges: List<GraphEdge>,
+        cardIdToSlot: Map<String, Int>,
+        hasImageUpdate: Boolean,
+    ) {
+        if (evaluatedOrder.isEmpty()) return
+        val affected = evaluatedOrder.toHashSet()
+        for (id in evaluatedOrder) {
+            val s = cardIdToSlot[id]
+            if (s != null && s in 0 until MAX_CARD_SLOTS) {
+                slotPulseGlow[s] = 1.0f
+            }
+        }
+        for (edge in edges) {
+            if (edge.fromId !in affected || edge.toId !in affected) continue
+            val fs = cardIdToSlot[edge.fromId] ?: continue
+            val ts = cardIdToSlot[edge.toId] ?: continue
+            val hop = hopDepths[edge.fromId] ?: 0
+            val delay = (hop * 0.085f).coerceAtMost(0.45f)
+
+            // Reuse existing pulse entry for this exact edge, else pick first free slot
+            var slot = -1
+            for (k in 0 until MAX_EDGE_PULSES) {
+                if (edgePulseActive[k] &&
+                    edgePulseFromSlot[k] == fs &&
+                    edgePulseToSlot[k] == ts &&
+                    edgePulseInputSlot[k] == edge.toInputSlot
+                ) {
+                    slot = k
+                    break
+                }
+            }
+            if (slot < 0) {
+                for (k in 0 until MAX_EDGE_PULSES) {
+                    if (!edgePulseActive[k]) {
+                        slot = k
+                        break
+                    }
+                }
+            }
+            if (slot >= 0) {
+                edgePulseActive[slot] = true
+                edgePulseFromSlot[slot] = fs
+                edgePulseToSlot[slot] = ts
+                edgePulseInputSlot[slot] = edge.toInputSlot
+                edgePulseDelay[slot] = delay
+                edgePulseProgress[slot] = 0f
+            }
+        }
+        if (hasImageUpdate) {
+            heroArcWaveActive = true
+            heroArcWaveProgress = 0f
+            lastHeroImageUpdateSec = elapsedTime
+        }
+    }
+
+    fun clearCausalPulses() {
+        edgePulseActive.fill(false)
+        slotPulseGlow.fill(0f)
+        heroArcWaveActive = false
+        heroArcWaveProgress = 0f
+    }
+
+    /**
      * Pops a zero-allocation radial burst of 12 pooled gold/amber wood-dust diamond motes
      * at the mortise seam whenever two cards snap together or the Lu Ban Lock seats/unfolds.
      */
@@ -739,6 +873,11 @@ class SunMao3DScene(
         slotScales: FloatArray,
         slotExtraZ: FloatArray,
         slotExtraY: FloatArray,
+        slotFoldLocalT: FloatArray,
+        slotHasWorldOverride: BooleanArray,
+        slotWorldX: FloatArray,
+        slotWorldY: FloatArray,
+        slotWorldZ: FloatArray,
         rig: PanelRig,
         luBanVisible: Boolean,
         plinthVisible: Boolean,
@@ -747,14 +886,39 @@ class SunMao3DScene(
         wallPosterWorldPos: Vector3?,
     ) {
         elapsedTime += dt
-        pulsePhase = (pulsePhase + dt * 0.95f) % 1f
+        // Independent continuous phase for Lu Ban hero arc (zero modulo boundary jump!)
+        arcPhase = (arcPhase + dt * 0.80f) % 1f
         if (lockHeartPulse > 0f) {
             lockHeartPulse = (lockHeartPulse - dt * 2.8f).coerceAtLeast(0f)
+        }
+        if (heroArcWaveActive) {
+            heroArcWaveProgress += dt * 1.15f
+            if (heroArcWaveProgress >= 1.18f) {
+                heroArcWaveActive = false
+                heroArcWaveProgress = 0f
+            }
+        }
+        for (k in 0 until MAX_EDGE_PULSES) {
+            if (!edgePulseActive[k]) continue
+            if (edgePulseDelay[k] > 0f) {
+                edgePulseDelay[k] = (edgePulseDelay[k] - dt).coerceAtLeast(0f)
+            } else {
+                edgePulseProgress[k] += dt * 2.6f // ~0.38s crisp causal traverse per hop
+                if (edgePulseProgress[k] >= 1f) {
+                    edgePulseActive[k] = false
+                    edgePulseProgress[k] = 0f
+                }
+            }
+        }
+        for (i in 0 until MAX_CARD_SLOTS) {
+            if (slotPulseGlow[i] > 0f) {
+                slotPulseGlow[i] = (slotPulseGlow[i] - dt * 3.0f).coerceAtLeast(0f)
+            }
         }
 
         val halfW = CARD_WIDTH_M * 0.5f
 
-        val rightSnappedSlots = BooleanArray(MAX_CARD_SLOTS)
+        rightSnappedSlots.fill(false)
         for (e in edges) {
             val fs = cardIdToSlot[e.fromId]
             if (fs != null && fs in 0 until MAX_CARD_SLOTS && !hiddenSlotMask[fs]) {
@@ -762,10 +926,11 @@ class SunMao3DScene(
             }
         }
 
-        // 1. Animate 6mm tenon interlock slide & crimson stale/mismatch glows
+        // 1. Animate 6mm tenon interlock slide (plus subtle causal micro-seat) & crimson stale/mismatch glows
         for (i in 0 until MAX_CARD_SLOTS) {
             val sc = slotConnectors[i] ?: continue
-            val targetSlide = if (rightSnappedSlots[i]) 0.006f else 0f
+            val pulseBoost = if (rightSnappedSlots[i]) slotPulseGlow[i] * 0.0022f else 0f
+            val targetSlide = (if (rightSnappedSlots[i]) 0.006f else 0f) + pulseBoost
             sc.rightInterlockSlide += (targetSlide - sc.rightInterlockSlide) * (dt * 14f).coerceAtMost(1f)
             sc.rightRoot.components.get<TransformComponent>()?.position =
                 Vector3(halfW + sc.rightInterlockSlide, 0f, 0.006f)
@@ -804,7 +969,7 @@ class SunMao3DScene(
             }
         }
 
-        // 2. Animate Floor-Grounded Carved Walnut Plinth + Hero 2.6x 3D Lu Ban Lock + Top Contact Shadow
+        // 2. Animate Floor-Grounded Carved Walnut Plinth + 3-Stage Sequential X->Z->Y Hero 2.6x Lu Ban Lock
         val lbr = luBanRig
         if (lbr != null) {
             val showPlinth = plinthVisible || luBanVisible
@@ -818,12 +983,32 @@ class SunMao3DScene(
             }
             if (luBanVisible) {
                 val t = luBanFoldProgress.coerceIn(0f, 1f)
-                val spread = 0.014f + (1f - t) * 0.034f
+                if (prevLuBanT < 0.94f && t >= 0.94f) {
+                    lockHeartPulse = 1.0f
+                    luBanSettlePauseSec = 0.35f
+                }
+                prevLuBanT = t
+
+                // 3-stage mechanical seating: X gold frame (0.08..0.52) -> Z amethyst interlock (0.30..0.76) -> Y cyan lock (0.55..0.94)
+                val sx = 0.014f + 0.034f * (1f - smoothstep01(t, 0.08f, 0.52f))
+                val sz = 0.014f + 0.034f * (1f - smoothstep01(t, 0.30f, 0.76f))
+                val sy = 0.014f + 0.034f * (1f - smoothstep01(t, 0.55f, 0.94f))
                 val heroScale = 0.50f + (LUBAN_HERO_SCALE - 0.50f) * t
-                val hoverBob = sin(elapsedTime * 2.4f) * 0.005f * t
+                val hoverBob = sin(elapsedTime * 2.2f) * 0.0045f * t
+
+                val yawRateDegPerSec = when {
+                    t < 0.94f -> 6.5f // slow deliberate assembly rotation while axes interlock
+                    luBanSettlePauseSec > 0f -> {
+                        luBanSettlePauseSec = (luBanSettlePauseSec - dt).coerceAtLeast(0f)
+                        0f // crisp 0.35s seated mechanical lock pause
+                    }
+                    else -> 11.0f // stately museum display rotation
+                }
+                luBanYawDeg = (luBanYawDeg + yawRateDegPerSec * dt) % 360f
+
                 lbr.root.components.get<TransformComponent>()?.apply {
                     position = Vector3(luBanWorldPos.x, luBanWorldPos.y + hoverBob, luBanWorldPos.z)
-                    eulerAngles = EulerAngles(16f, 28f + elapsedTime * 16f, 8f)
+                    eulerAngles = EulerAngles(16f, luBanYawDeg, 8f)
                     scaleVector = Vector3(heroScale, heroScale, heroScale)
                 }
                 lbr.topContactShadow.components.get<TransformComponent>()?.apply {
@@ -831,14 +1016,20 @@ class SunMao3DScene(
                     position = Vector3(0f, PLINTH_TOP_Y + 0.0055f, 0f)
                     scaleVector = Vector3(sh, 1f, sh)
                 }
-                lbr.xPairA.components.get<TransformComponent>()?.position = Vector3(0f, spread, spread)
-                lbr.xPairB.components.get<TransformComponent>()?.position = Vector3(0f, -spread, -spread)
-                lbr.yPairA.components.get<TransformComponent>()?.position = Vector3(spread, 0f, -spread)
-                lbr.yPairB.components.get<TransformComponent>()?.position = Vector3(-spread, 0f, spread)
-                lbr.zPairA.components.get<TransformComponent>()?.position = Vector3(-spread, spread, 0f)
-                lbr.zPairB.components.get<TransformComponent>()?.position = Vector3(spread, -spread, 0f)
-                val hs = 0.90f + 0.38f * lockHeartPulse + 0.08f * sin(elapsedTime * 4f)
+                lbr.xPairA.components.get<TransformComponent>()?.position = Vector3(0f, sx, sx)
+                lbr.xPairB.components.get<TransformComponent>()?.position = Vector3(0f, -sx, -sx)
+                lbr.zPairA.components.get<TransformComponent>()?.position = Vector3(-sz, sz, 0f)
+                lbr.zPairB.components.get<TransformComponent>()?.position = Vector3(sz, -sz, 0f)
+                lbr.yPairA.components.get<TransformComponent>()?.position = Vector3(sy, 0f, -sy)
+                lbr.yPairB.components.get<TransformComponent>()?.position = Vector3(-sy, 0f, sy)
+
+                // Center lock core flashes crisply at 0.94..1.00 lock-in then breathes calmly
+                val seatFlash = if (t >= 0.94f) (1f - ((t - 0.94f) / 0.06f).coerceIn(0f, 1f)) * 0.28f else 0f
+                val hs = 0.88f + 0.38f * lockHeartPulse + seatFlash + 0.06f * sin(elapsedTime * 3.6f)
                 lbr.heartCore.components.get<TransformComponent>()?.scaleVector = Vector3(hs, hs, hs)
+            } else {
+                prevLuBanT = 0f
+                luBanSettlePauseSec = 0f
             }
         }
 
@@ -876,21 +1067,84 @@ class SunMao3DScene(
             }
         }
 
-        // 3. Position Pooled 3D Bézier Open-DAG Wires & Pulse Beads (zero card-face crossing!)
+        // 3. Position Pooled 3D Bézier Open-DAG Wires & Causal Pulse Beads
+        //    - Adjacent same-row joints (seam <= 35mm): pure physical mortise-tenon seating (0 conduits, 0 blobs!)
+        //    - Short cross-row jumps (<= 180mm): clean 3-segment arc
+        //    - Long / dual-input spans: full 6-segment card-clearing Bézier arc
+        //    - During fold transition: unified live world positions + taper/hide above foldT=0.25..0.65 (zero dangling lines!)
         val cPool = conduitPool ?: return
         val bPool = pulseBeadPool ?: return
 
         val showCurvedArc = luBanVisible && luBanFoldProgress > 0.65f && wallPosterWorldPos != null
+        val heroHasActiveStream = showCurvedArc && (heroArcWaveActive || (elapsedTime - lastHeroImageUpdateSec) < 2.2f)
 
-        var visibleEdges = 0
-        for (edge in edges) {
+        val edgeCount = minOf(edges.size, MAX_EDGE_PULSES)
+        var plannedConduits = 0
+        var plannedBeads = 0
+
+        for (idx in 0 until edgeCount) {
+            edgeSegPlan[idx] = 0
+            edgeFoldFade[idx] = 1f
+            edgeMatchedPulse[idx] = -1
+
+            val edge = edges[idx]
             val fs = cardIdToSlot[edge.fromId] ?: continue
             val ts = cardIdToSlot[edge.toId] ?: continue
-            if (!hiddenSlotMask[fs] && !hiddenSlotMask[ts]) visibleEdges++
+            if (hiddenSlotMask[fs] || hiddenSlotMask[ts]) continue
+
+            val maxFoldT = maxOf(slotFoldLocalT[fs], slotFoldLocalT[ts])
+            if (maxFoldT >= 0.65f) continue
+            val foldFade = if (maxFoldT > 0.25f) {
+                (1f - (maxFoldT - 0.25f) / 0.40f).coerceIn(0f, 1f)
+            } else {
+                1f
+            }
+            if (foldFade <= 0.05f) continue
+
+            val fromHandle = rig.get(slotId(fs)) ?: continue
+            val toHandle = rig.get(slotId(ts)) ?: continue
+            val fromScale = slotScales.getOrElse(fs) { 1f }
+            val toScale = slotScales.getOrElse(ts) { 1f }
+            val toConnectors = slotConnectors.getOrNull(ts)
+            val inputYOffset = when {
+                toConnectors?.isTwoInput == true && edge.toInputSlot == 0 -> TWO_INPUT_SLOT_OFFSET_Y * toScale
+                toConnectors?.isTwoInput == true && edge.toInputSlot == 1 -> -TWO_INPUT_SLOT_OFFSET_Y * toScale
+                else -> 0f
+            }
+
+            val fromCenter = resolveCardWorldCenter(fs, fromHandle, slotExtraY, slotExtraZ, slotHasWorldOverride, slotWorldX, slotWorldY, slotWorldZ)
+            val toCenter = resolveCardWorldCenter(ts, toHandle, slotExtraY, slotExtraZ, slotHasWorldOverride, slotWorldX, slotWorldY, slotWorldZ)
+            val seamDx = (toCenter.x - halfW * toScale) - (fromCenter.x + halfW * fromScale)
+            val seamDy = (toCenter.y + inputYOffset) - fromCenter.y
+            val seamDz = toCenter.z - fromCenter.z
+
+            val segCount = classifyWireSegments(seamDx, seamDy, seamDz)
+            if (segCount <= 0) continue
+
+            edgeSegPlan[idx] = segCount
+            edgeFoldFade[idx] = foldFade
+            plannedConduits += segCount
+
+            // Match an active real-evaluation causal pulse (suppress bead once folding past 0.35)
+            if (maxFoldT <= 0.35f) {
+                for (k in 0 until MAX_EDGE_PULSES) {
+                    if (edgePulseActive[k] &&
+                        edgePulseDelay[k] <= 0f &&
+                        edgePulseFromSlot[k] == fs &&
+                        edgePulseToSlot[k] == ts &&
+                        edgePulseInputSlot[k] == edge.toInputSlot
+                    ) {
+                        edgeMatchedPulse[idx] = k
+                        plannedBeads++
+                        break
+                    }
+                }
+            }
         }
-        val desiredConduits = (visibleEdges * OPEN_WIRE_SEGMENTS + if (showCurvedArc) LUBAN_ARC_SEGMENTS else 0)
+
+        val desiredConduits = (plannedConduits + if (showCurvedArc) LUBAN_ARC_SEGMENTS else 0)
             .coerceAtMost(CONDUIT_POOL_CAPACITY)
-        val desiredBeads = (visibleEdges + if (showCurvedArc) LUBAN_ARC_PULSES else 0)
+        val desiredBeads = (plannedBeads + if (heroHasActiveStream) LUBAN_ARC_PULSES else 0)
             .coerceAtMost(PULSE_BEAD_POOL_CAPACITY)
 
         while (activeConduits.size > desiredConduits) {
@@ -926,12 +1180,14 @@ class SunMao3DScene(
 
         var conduitCursor = 0
         var beadCursor = 0
-        for (edge in edges) {
-            if (conduitCursor + OPEN_WIRE_SEGMENTS > activeConduits.size || beadCursor >= activePulseBeads.size) break
+        for (idx in 0 until edgeCount) {
+            val segCount = edgeSegPlan[idx]
+            if (segCount <= 0) continue
+            if (conduitCursor + segCount > activeConduits.size) break
+
+            val edge = edges[idx]
             val fs = cardIdToSlot[edge.fromId] ?: continue
             val ts = cardIdToSlot[edge.toId] ?: continue
-            if (hiddenSlotMask[fs] || hiddenSlotMask[ts]) continue
-
             val fromHandle = rig.get(slotId(fs)) ?: continue
             val toHandle = rig.get(slotId(ts)) ?: continue
             val fromScale = slotScales.getOrElse(fs) { 1f }
@@ -943,23 +1199,20 @@ class SunMao3DScene(
                 else -> 0f
             }
 
-            val fromPose = fromHandle.currentPose
-            val toPose = toHandle.currentPose
-            val startPt = board.boardToWorld(
-                x = fromPose.x + halfW * fromScale + 0.015f,
-                y = fromPose.y + slotExtraY.getOrElse(fs) { 0f },
-                layer = fromPose.layer,
-                extraZ = fromHandle.spring.currentZ + slotExtraZ.getOrElse(fs) { 0f } + 0.012f,
-            )
-            val endPt = board.boardToWorld(
-                x = toPose.x - halfW * toScale - 0.015f,
-                y = toPose.y + slotExtraY.getOrElse(ts) { 0f } + inputYOffset,
-                layer = toPose.layer,
-                extraZ = toHandle.spring.currentZ + slotExtraZ.getOrElse(ts) { 0f } + 0.012f,
-            )
+            val fromCenter = resolveCardWorldCenter(fs, fromHandle, slotExtraY, slotExtraZ, slotHasWorldOverride, slotWorldX, slotWorldY, slotWorldZ)
+            val toCenter = resolveCardWorldCenter(ts, toHandle, slotExtraY, slotExtraZ, slotHasWorldOverride, slotWorldX, slotWorldY, slotWorldZ)
 
-            val p0 = Vector3(startPt.x, startPt.y, startPt.z)
-            val p1 = Vector3(endPt.x, endPt.y, endPt.z)
+            val portOffset = 0.012f * minOf(fromScale, toScale)
+            val p0 = Vector3(
+                fromCenter.x + halfW * fromScale + portOffset,
+                fromCenter.y,
+                fromCenter.z + 0.012f,
+            )
+            val p1 = Vector3(
+                toCenter.x - halfW * toScale - portOffset,
+                toCenter.y + inputYOffset,
+                toCenter.z + 0.012f,
+            )
             val ctrl = computeClearBezierControl(
                 p0 = p0,
                 p1 = p1,
@@ -971,31 +1224,43 @@ class SunMao3DScene(
                 rig = rig,
             )
 
-            val mat = activeTypeMaterials[edge.portType] ?: activeTypeMaterials.getValue(PortType.NUMBER)
+            val pulseSlot = edgeMatchedPulse[idx]
+            val hasPulse = pulseSlot >= 0
+            val conduitMat = if (hasPulse) {
+                activeTypeMaterials[edge.portType] ?: activeTypeMaterials.getValue(PortType.NUMBER)
+            } else {
+                idleTypeMaterials[edge.portType] ?: idleTypeMaterials.getValue(PortType.NUMBER)
+            }
+            val fade = edgeFoldFade[idx]
+
             var prev = p0
-            for (seg in 1..OPEN_WIRE_SEGMENTS) {
-                val u = seg.toFloat() / OPEN_WIRE_SEGMENTS.toFloat()
+            for (seg in 1..segCount) {
+                val u = seg.toFloat() / segCount.toFloat()
                 val next = evalQuadBezier(p0, ctrl, p1, u)
                 val segEntity = activeConduits[conduitCursor++]
-                segEntity.components.get<ModelComponent>()?.materials?.set(0, mat)
-                val segThick = 0.0062f + 0.0024f * sin(u * PI).toFloat()
-                orientBeam(segEntity, prev, next, thickness = segThick)
+                segEntity.components.get<ModelComponent>()?.materials?.set(0, conduitMat)
+                val baseThick = if (hasPulse) 0.0044f + 0.0009f * sin(u * PI).toFloat() else 0.0038f + 0.0007f * sin(u * PI).toFloat()
+                orientBeam(segEntity, prev, next, thickness = baseThick * fade)
                 prev = next
             }
 
-            val bead = activePulseBeads[beadCursor]
-            val t = (pulsePhase + beadCursor * 0.17f) % 1f
-            val bp = evalQuadBezier(p0, ctrl, p1, t)
-            val bs = 0.72f + 0.48f * sin(t * PI).toFloat()
-            bead.components.get<ModelComponent>()?.materials?.set(0, mat)
-            bead.components.get<TransformComponent>()?.apply {
-                position = Vector3(bp.x, bp.y, bp.z + 0.005f)
-                scaleVector = Vector3(bs, bs, bs)
+            if (hasPulse && beadCursor < activePulseBeads.size) {
+                val bead = activePulseBeads[beadCursor++]
+                val t = edgePulseProgress[pulseSlot].coerceIn(0f, 1f)
+                val bp = evalQuadBezier(p0, ctrl, p1, t)
+                val bs = (0.76f + 0.36f * sin(t * PI).toFloat()) * fade
+                val brightMat = activeTypeMaterials[edge.portType] ?: activeTypeMaterials.getValue(PortType.NUMBER)
+                bead.enabled = true
+                bead.components.get<ModelComponent>()?.materials?.set(0, brightMat)
+                bead.components.get<TransformComponent>()?.apply {
+                    position = Vector3(bp.x, bp.y, bp.z + 0.004f)
+                    scaleVector = Vector3(bs, bs, bs)
+                }
             }
-            beadCursor++
         }
 
-        // Graceful curved multi-segment 3D arc carrying 4 glowing Amethyst/Gold energy pulses from Lu Ban Lock to Wall Poster
+        // Graceful uniform royal-amethyst 3D IMAGE arc from Lu Ban Lock to Wall Poster
+        // with 1 luminous amethyst-white lead bead + 2 decaying trail beads (zero gold alternation, zero modulo jump)
         if (showCurvedArc) {
             val targetWall = requireNotNull(wallPosterWorldPos)
             val arcStart = Vector3(luBanWorldPos.x + 0.12f, luBanWorldPos.y + 0.14f, luBanWorldPos.z + 0.02f)
@@ -1005,8 +1270,9 @@ class SunMao3DScene(
                 maxOf(arcStart.y, arcEnd.y) + 0.16f,
                 (arcStart.z + arcEnd.z) * 0.5f + 0.12f,
             )
-            val amethystMat = activeTypeMaterials.getValue(PortType.IMAGE)
-            val goldMat = activeTypeMaterials.getValue(PortType.TABLE)
+            val arcMat = heroArcConduitMat ?: idleTypeMaterials.getValue(PortType.IMAGE)
+            val leadMat = heroLeadBeadMat ?: activeTypeMaterials.getValue(PortType.IMAGE)
+            val trailMat = heroTrailBeadMat ?: activeTypeMaterials.getValue(PortType.IMAGE)
 
             var prev = arcStart
             for (seg in 1..LUBAN_ARC_SEGMENTS) {
@@ -1014,25 +1280,63 @@ class SunMao3DScene(
                 val u = seg.toFloat() / LUBAN_ARC_SEGMENTS.toFloat()
                 val next = evalQuadBezier(arcStart, arcCtrl, arcEnd, u)
                 val segEntity = activeConduits[conduitCursor++]
-                segEntity.components.get<ModelComponent>()?.materials?.set(0, if (seg % 3 == 0) goldMat else amethystMat)
-                val taperedThickness = 0.0055f + 0.0035f * sin(u * PI).toFloat()
+                segEntity.components.get<ModelComponent>()?.materials?.set(0, arcMat)
+                val taperedThickness = 0.0042f + 0.0014f * sin(u * PI).toFloat()
                 orientBeam(segEntity, prev, next, thickness = taperedThickness)
                 prev = next
             }
 
-            for (p in 0 until LUBAN_ARC_PULSES) {
-                if (beadCursor >= activePulseBeads.size) break
-                val u = (pulsePhase * 0.85f + p.toFloat() / LUBAN_ARC_PULSES.toFloat()) % 1f
-                val pt = evalQuadBezier(arcStart, arcCtrl, arcEnd, u)
-                val bead = activePulseBeads[beadCursor++]
-                bead.components.get<ModelComponent>()?.materials?.set(0, if (p % 2 == 0) amethystMat else goldMat)
-                val bs = 0.95f + 0.65f * sin(u * PI).toFloat()
-                bead.components.get<TransformComponent>()?.apply {
-                    position = Vector3(pt.x, pt.y, pt.z + 0.005f)
-                    scaleVector = Vector3(bs, bs, bs)
+            if (heroHasActiveStream) {
+                val leadU = if (heroArcWaveActive) heroArcWaveProgress else arcPhase
+                for (p in 0 until LUBAN_ARC_PULSES) {
+                    if (beadCursor >= activePulseBeads.size) break
+                    val bead = activePulseBeads[beadCursor++]
+                    val rawU = leadU - p * 0.075f
+                    if (heroArcWaveActive && (rawU < 0f || rawU > 1f)) {
+                        bead.enabled = false
+                        continue
+                    }
+                    val u = ((rawU % 1f) + 1f) % 1f
+                    val pt = evalQuadBezier(arcStart, arcCtrl, arcEnd, u)
+                    val envelope = 0.72f + 0.48f * sin(u * PI).toFloat()
+                    val roleScale = when (p) {
+                        0 -> 1.12f // crisp amethyst-white lead pulse
+                        1 -> 0.78f // first decaying trail bead
+                        else -> 0.56f // second decaying trail bead
+                    }
+                    val bs = envelope * roleScale
+                    bead.enabled = true
+                    bead.components.get<ModelComponent>()?.materials?.set(0, if (p == 0) leadMat else trailMat)
+                    bead.components.get<TransformComponent>()?.apply {
+                        position = Vector3(pt.x, pt.y, pt.z + 0.004f)
+                        scaleVector = Vector3(bs, bs, bs)
+                    }
                 }
             }
         }
+    }
+
+    private fun resolveCardWorldCenter(
+        slotIdx: Int,
+        handle: PanelRig.PanelHandle,
+        slotExtraY: FloatArray,
+        slotExtraZ: FloatArray,
+        slotHasWorldOverride: BooleanArray,
+        slotWorldX: FloatArray,
+        slotWorldY: FloatArray,
+        slotWorldZ: FloatArray,
+    ): Vector3 {
+        if (slotHasWorldOverride[slotIdx]) {
+            return Vector3(slotWorldX[slotIdx], slotWorldY[slotIdx], slotWorldZ[slotIdx])
+        }
+        val pose = handle.currentPose
+        val w = board.boardToWorld(
+            x = pose.x,
+            y = pose.y + slotExtraY.getOrElse(slotIdx) { 0f },
+            layer = pose.layer,
+            extraZ = handle.spring.currentZ + slotExtraZ.getOrElse(slotIdx) { 0f },
+        )
+        return Vector3(w.x, w.y, w.z)
     }
 
     /**
@@ -1056,54 +1360,59 @@ class SunMao3DScene(
         val dy = p1.y - p0.y
         val spanXY = hypot(dx.toDouble(), dy.toDouble()).toFloat()
 
+        // Adjacent-column cross-row hop (e.g. col 1 row 0 -> col 2 row 1): runs cleanly through the vertical corridor
+        // between columns with a gentle forward +Z bow — NEVER launches upward spikes into the ceiling!
+        if (kotlin.math.abs(dx) <= 0.11f && kotlin.math.abs(dy) >= 0.08f) {
+            return Vector3(midX, midY, baseZ + 0.030f)
+        }
+
         // Natural sculptural arch: lower dual-input bows softly down, others bow softly up & out in +Z
         val defaultYArch = if (isLowerDualSlot) {
-            -(0.028f + spanXY * 0.055f).coerceAtMost(0.068f)
+            -(0.024f + spanXY * 0.045f).coerceAtMost(0.055f)
         } else {
-            (0.026f + spanXY * 0.065f).coerceAtMost(0.082f)
+            (0.022f + spanXY * 0.050f).coerceAtMost(0.068f)
         }
         var ctrlY = midY + defaultYArch
-        var ctrlZ = baseZ + (0.032f + spanXY * 0.10f).coerceIn(0.034f, 0.078f)
+        var ctrlZ = baseZ + (0.028f + spanXY * 0.08f).coerceIn(0.030f, 0.072f)
         var ctrlX = midX
 
-        // Check if wire chord passes near any other visible card's 2D bounding box (zero allocations)
-        var blockedTopY = Float.NEGATIVE_INFINITY
-        var obstructed = false
-        for (k in 0 until MAX_CARD_SLOTS) {
-            if (k == fromSlot || k == toSlot || hiddenSlotMask[k]) continue
-            val h = rig.get(slotId(k)) ?: continue
-            val kPose = h.currentPose
-            val kScale = slotScales.getOrElse(k) { 1f }
-            val kHalfW = CARD_WIDTH_M * 0.5f * kScale + 0.020f
-            val kHalfH = CARD_HEIGHT_M * 0.5f * kScale + 0.020f
-            val kWorldX = kPose.x
-            val kWorldY = board.centerY + kPose.y
+        // Iterative clearance pass (strictly against interior card faces, never gap corridors, bounded arch ceiling!)
+        var everObstructed = false
+        val maxCtrlY = maxOf(p0.y, p1.y) + 0.15f
+        for (pass in 0 until 2) {
+            var obstructed = false
+            for (k in 0 until MAX_CARD_SLOTS) {
+                if (k == fromSlot || k == toSlot || hiddenSlotMask[k]) continue
+                val h = rig.get(slotId(k)) ?: continue
+                val kPose = h.currentPose
+                val kScale = slotScales.getOrElse(k) { 1f }
+                val kHalfW = (CARD_WIDTH_M * 0.5f * kScale - 0.014f).coerceAtLeast(0.04f)
+                val kHalfH = (CARD_HEIGHT_M * 0.5f * kScale - 0.014f).coerceAtLeast(0.04f)
+                val kWorldX = kPose.x
+                val kWorldY = board.centerY + kPose.y
 
-            // Sample 5 interior points along the provisional Bézier arc
-            for (step in 1..5) {
-                val u = step / 6f
-                val inv = 1f - u
-                val sx = inv * inv * p0.x + 2f * inv * u * ctrlX + u * u * p1.x
-                val sy = inv * inv * p0.y + 2f * inv * u * ctrlY + u * u * p1.y
-                if (kotlin.math.abs(sx - kWorldX) < kHalfW && kotlin.math.abs(sy - kWorldY) < kHalfH) {
-                    obstructed = true
-                    val topEdge = kWorldY + kHalfH
-                    if (topEdge > blockedTopY) blockedTopY = topEdge
-                    break
+                for (step in 2..6) {
+                    val u = step / 8f
+                    val inv = 1f - u
+                    val sx = inv * inv * p0.x + 2f * inv * u * ctrlX + u * u * p1.x
+                    val sy = inv * inv * p0.y + 2f * inv * u * ctrlY + u * u * p1.y
+                    if (kotlin.math.abs(sx - kWorldX) < kHalfW && kotlin.math.abs(sy - kWorldY) < kHalfH) {
+                        obstructed = true
+                        everObstructed = true
+                        break
+                    }
                 }
             }
+            if (!obstructed) break
+            // Gently lift in +Z (in front of card glass) and a restrained bounded arch in Y
+            ctrlY = (ctrlY + 0.055f).coerceAtMost(maxCtrlY)
+            ctrlZ = (ctrlZ + 0.028f).coerceAtMost(baseZ + 0.085f)
         }
-
-        if (obstructed) {
-            // Lift curve apex smoothly above obstructing card(s) and bow gently forward in +Z
-            val neededY = blockedTopY + 0.095f
-            if (neededY > ctrlY) ctrlY = neededY
-            ctrlZ = baseZ + 0.082f
-        } else if (dx < -0.02f) {
-            // Backward-looping or steep vertical edge: bow clearly upward & outward
-            ctrlY = maxOf(p0.y, p1.y) + 0.11f
-            ctrlZ = baseZ + 0.075f
-            ctrlX = midX - 0.025f
+        if (!everObstructed && dx < -0.04f) {
+            // Backward-looping edge: graceful bounded upper bow
+            ctrlY = (maxOf(p0.y, p1.y) + 0.09f).coerceAtMost(maxCtrlY)
+            ctrlZ = baseZ + 0.068f
+            ctrlX = midX - 0.020f
         }
         return Vector3(ctrlX, ctrlY, ctrlZ)
     }
@@ -1125,13 +1434,19 @@ class SunMao3DScene(
         val dy = p1.y - p0.y
         val dz = p1.z - p0.z
         val distXY = hypot(dx.toDouble(), dy.toDouble()).toFloat()
-        val dist3D = hypot(distXY.toDouble(), dz.toDouble()).toFloat().coerceAtLeast(0.018f)
+        val dist3D = hypot(distXY.toDouble(), dz.toDouble()).toFloat()
+        if (dist3D < 0.002f || thickness < 0.0005f) {
+            entity.enabled = false
+            return
+        }
+        entity.enabled = true
         val rollDeg = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat()
         val yawDeg = -Math.toDegrees(atan2(dz.toDouble(), distXY.coerceAtLeast(1e-4f).toDouble())).toFloat()
+        val radialScale = thickness / CONDUIT_BASE_THICKNESS_M
         entity.components.get<TransformComponent>()?.apply {
             position = Vector3((p0.x + p1.x) * 0.5f, (p0.y + p1.y) * 0.5f, (p0.z + p1.z) * 0.5f)
             eulerAngles = EulerAngles(0f, yawDeg, rollDeg)
-            scaleVector = Vector3(dist3D, thickness / 0.008f, thickness / 0.008f)
+            scaleVector = Vector3(dist3D, radialScale, radialScale)
         }
     }
 
@@ -1234,6 +1549,14 @@ class SunMao3DScene(
         ownedStaticMaterials.clear()
         activeTypeMaterials.values.forEach { it.close() }
         activeTypeMaterials.clear()
+        idleTypeMaterials.values.forEach { it.close() }
+        idleTypeMaterials.clear()
+        heroArcConduitMat?.close()
+        heroArcConduitMat = null
+        heroLeadBeadMat?.close()
+        heroLeadBeadMat = null
+        heroTrailBeadMat?.close()
+        heroTrailBeadMat = null
         sparkGoldMat?.close()
         sparkGoldMat = null
         sparkAmberMat?.close()
@@ -1242,5 +1565,41 @@ class SunMao3DScene(
 
     companion object {
         fun slotId(index: Int): String = "card_slot_$index"
+
+        internal fun smoothstep01(t: Float, start: Float, end: Float): Float {
+            val u = ((t - start) / (end - start)).coerceIn(0f, 1f)
+            return u * u * (3f - 2f * u)
+        }
+
+        /** Pure-Kotlin 3-stage sequential X -> Z -> Y Luban Lock axis spread curves (unit-testable). */
+        internal fun computeLuBanAxisSpreads(t: Float): FloatArray {
+            val clamped = t.coerceIn(0f, 1f)
+            val sx = 0.014f + 0.034f * (1f - smoothstep01(clamped, 0.08f, 0.52f))
+            val sy = 0.014f + 0.034f * (1f - smoothstep01(clamped, 0.55f, 0.94f))
+            val sz = 0.014f + 0.034f * (1f - smoothstep01(clamped, 0.30f, 0.76f))
+            return floatArrayOf(sx, sy, sz)
+        }
+
+        /**
+         * Classifies wire geometry by real mortise-tenon seam distance:
+         * - 0 segments for same-row adjacent seams <= 35mm (pure physical joinery, zero blobbing)
+         * - 3 segments for short cross-row hops <= 180mm
+         * - 6 segments for long / multi-column / dual-input spans
+         */
+        internal fun classifyWireSegments(seamDx: Float, seamDy: Float, seamDz: Float = 0f): Int {
+            val seamDistXY = hypot(seamDx.toDouble(), seamDy.toDouble()).toFloat()
+            val seamDist3D = hypot(seamDistXY.toDouble(), seamDz.toDouble()).toFloat()
+            if (seamDx >= -0.025f &&
+                seamDx <= ADJACENT_SEAM_MAX_M &&
+                kotlin.math.abs(seamDy) <= ADJACENT_SEAM_MAX_M &&
+                seamDist3D <= ADJACENT_SEAM_MAX_M
+            ) {
+                return 0
+            }
+            if (seamDist3D <= SHORT_ARC_MAX_M && seamDx >= -0.01f) {
+                return SHORT_WIRE_SEGMENTS
+            }
+            return OPEN_WIRE_SEGMENTS
+        }
     }
 }

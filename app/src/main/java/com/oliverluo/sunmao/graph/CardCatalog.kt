@@ -40,8 +40,8 @@ object CardCatalog {
     private const val TRIG_SIZE = 1024
     private const val TRIG_MASK = TRIG_SIZE - 1
 
-    // C-major pentatonic scale from C4 to A5 (10 notes)
-    private val pentatonicNotes: List<Pair<String, Double>> = listOf(
+    // C-major pentatonic scale from C4 to A5 (10 notes) — single source of truth for display, bars, & audio
+    internal val pentatonicNotes: List<Pair<String, Double>> = listOf(
         "C4" to 261.63,
         "D4" to 293.66,
         "E4" to 329.63,
@@ -53,6 +53,14 @@ object CardCatalog {
         "G5" to 783.99,
         "A5" to 880.00,
     )
+
+    internal val woodChimeBarLabels: List<String> = listOf("C", "D", "E", "G", "A")
+
+    fun resolveChimeNoteIndex(chimeOutput: DataValue.NumberVal): Int =
+        chimeOutput.itemCount.coerceIn(0, pentatonicNotes.lastIndex)
+
+    fun resolveChimeBarIndex(noteIndex: Int): Int =
+        noteIndex.coerceIn(0, pentatonicNotes.lastIndex) % woodChimeBarLabels.size
 
     private val tablePresets: List<List<EditableTableRow>> = listOf(
         // 0: 今日小票 (sum = 481, >50 = 4 rows, sum = 443)
@@ -123,9 +131,9 @@ object CardCatalog {
         intArrayOf(0x0E1628, 0x1D4A61, 0x4CA3A8, 0xD49E57, 0xF7EBD3),
     )
 
-    // Warm aged walnut / rosewood / flowing-sand gold ramp for concentric grain noise
+    // Warm aged walnut / rosewood / carved amber-gold ramp for concentric grain noise (staggered dark valleys for clean Screen blend)
     private val ringRampLut: IntArray = buildPaletteLut(
-        intArrayOf(0x1D110C, 0x5B331D, 0xA4683A, 0xD8A45E, 0xF8EAD0),
+        intArrayOf(0x110906, 0x3B1F11, 0x7A4724, 0xC28A42, 0xEED3A0),
     )
 
     private data class KaleidoPreset(
@@ -140,25 +148,25 @@ object CardCatalog {
             label = "翡翠8瓣",
             paletteName = "翡翠",
             folds = 8,
-            stops = intArrayOf(0x06262C, 0x0F766E, 0x34D399, 0xA7F3D0, 0xFEF3C7),
+            stops = intArrayOf(0x03171C, 0x0A5A54, 0x1EBA8A, 0x80EBC2, 0xFDE7A6),
         ),
         KaleidoPreset(
             label = "暮霞6瓣",
             paletteName = "暮霞",
             folds = 6,
-            stops = intArrayOf(0x1E1B4B, 0x9D174D, 0xF97316, 0xFBBF24, 0xFEF9C3),
+            stops = intArrayOf(0x130D30, 0x8B1447, 0xEA580C, 0xFBBF24, 0xFEF3C7),
         ),
         KaleidoPreset(
             label = "青墨8瓣",
             paletteName = "青墨",
             folds = 8,
-            stops = intArrayOf(0x0B1528, 0x1E3A5F, 0x38BDF8, 0xBAE6FD, 0xF8FAFC),
+            stops = intArrayOf(0x060E1E, 0x15325A, 0x269CE8, 0x9ADBF9, 0xF1F8FF),
         ),
         KaleidoPreset(
             label = "紫微4瓣",
             paletteName = "紫微",
             folds = 4,
-            stops = intArrayOf(0x1E103A, 0x6D28D9, 0xC084FC, 0xF472B6, 0xFDF2F8),
+            stops = intArrayOf(0x130829, 0x5B21B6, 0xA855F7, 0xF472B6, 0xFDF2F8),
         ),
     )
 
@@ -168,6 +176,9 @@ object CardCatalog {
     private val kaleidoShimmer4 = IntArray(PIXEL_COUNT)
     private val kaleidoShimmer6 = IntArray(PIXEL_COUNT)
     private val kaleidoShimmer8 = IntArray(PIXEL_COUNT)
+    private val kaleidoGoldRing4 = IntArray(PIXEL_COUNT)
+    private val kaleidoGoldRing6 = IntArray(PIXEL_COUNT)
+    private val kaleidoGoldRing8 = IntArray(PIXEL_COUNT)
     private val kaleidoPaletteLuts: Array<IntArray>
 
     init {
@@ -184,9 +195,9 @@ object CardCatalog {
                 radialAngleLut[rowOff + x] = round(ang / (2.0 * PI) * TRIG_SIZE).toInt() and TRIG_MASK
             }
         }
-        buildKaleidoLut(4, kaleidoSrcIdx4, kaleidoShimmer4)
-        buildKaleidoLut(6, kaleidoSrcIdx6, kaleidoShimmer6)
-        buildKaleidoLut(8, kaleidoSrcIdx8, kaleidoShimmer8)
+        buildKaleidoLut(4, kaleidoSrcIdx4, kaleidoShimmer4, kaleidoGoldRing4)
+        buildKaleidoLut(6, kaleidoSrcIdx6, kaleidoShimmer6, kaleidoGoldRing6)
+        buildKaleidoLut(8, kaleidoSrcIdx8, kaleidoShimmer8, kaleidoGoldRing8)
         kaleidoPaletteLuts = Array(kaleidoPresets.size) { idx ->
             buildPaletteLut(kaleidoPresets[idx].stops)
         }
@@ -1006,18 +1017,22 @@ object CardCatalog {
         if (w == CANVAS_SIZE && h == CANVAS_SIZE && srcPixels.size == PIXEL_COUNT) {
             val idxLut: IntArray
             val shimLut: IntArray
+            val goldLut: IntArray
             when (preset.folds) {
                 4 -> {
                     idxLut = kaleidoSrcIdx4
                     shimLut = kaleidoShimmer4
+                    goldLut = kaleidoGoldRing4
                 }
                 6 -> {
                     idxLut = kaleidoSrcIdx6
                     shimLut = kaleidoShimmer6
+                    goldLut = kaleidoGoldRing6
                 }
                 else -> {
                     idxLut = kaleidoSrcIdx8
                     shimLut = kaleidoShimmer8
+                    goldLut = kaleidoGoldRing8
                 }
             }
             val out = IntArray(PIXEL_COUNT)
@@ -1026,9 +1041,23 @@ object CardCatalog {
                 val r = (px ushr 16) and 0xFF
                 val g = (px ushr 8) and 0xFF
                 val b = px and 0xFF
-                val lum = (r * 77 + g * 150 + b * 29) ushr 8
-                val shaded = ((lum * shimLut[i]) ushr 8).coerceIn(0, 255)
-                out[i] = palLut[shaded]
+                val rawLum = (r * 77 + g * 150 + b * 29) ushr 8
+                // Stretch mid-tone contrast so dark jade shadows & luminous jewel petal spines pop vividly
+                val stretched = ((((rawLum - 96) * 384) shr 8) + 124).coerceIn(0, 255)
+                val shaded = ((stretched * shimLut[i]) ushr 8).coerceIn(0, 255)
+                var argb = palLut[shaded]
+                val goldW = goldLut[i]
+                if (goldW > 0) {
+                    val pr = (argb ushr 16) and 0xFF
+                    val pg = (argb ushr 8) and 0xFF
+                    val pb = argb and 0xFF
+                    val invW = 256 - goldW
+                    val gr = (pr * invW + 245 * goldW) ushr 8
+                    val gg = (pg * invW + 206 * goldW) ushr 8
+                    val gb = (pb * invW + 116 * goldW) ushr 8
+                    argb = packArgb(gr, gg, gb)
+                }
+                out[i] = argb
             }
             return DataValue.ImageVal(
                 width = CANVAS_SIZE,
@@ -1079,16 +1108,16 @@ object CardCatalog {
 
         when (mode) {
             0 -> {
-                // Screen blend: 255 - ((255 - a) * (255 - b) >> 8)
+                // Contrast-preserving Screen blend: damp overlay highlights slightly so kaleido petal borders stay crisp
                 for (i in 0 until count) {
                     val ca = pA[i]
                     val cb = if (sameSize) pB[i] else pB[i % pB.size.coerceAtLeast(1)]
                     val ra = (ca ushr 16) and 0xFF
                     val ga = (ca ushr 8) and 0xFF
                     val ba = ca and 0xFF
-                    val rb = (cb ushr 16) and 0xFF
-                    val gb = (cb ushr 8) and 0xFF
-                    val bb = cb and 0xFF
+                    val rb = (((cb ushr 16) and 0xFF) * 176) ushr 8
+                    val gb = (((cb ushr 8) and 0xFF) * 176) ushr 8
+                    val bb = ((cb and 0xFF) * 176) ushr 8
                     val rr = 255 - (((255 - ra) * (255 - rb)) ushr 8)
                     val gg = 255 - (((255 - ga) * (255 - gb)) ushr 8)
                     val bbOut = 255 - (((255 - ba) * (255 - bb)) ushr 8)
@@ -1157,12 +1186,18 @@ object CardCatalog {
         return ((255 - a) * mul + a * scr) ushr 8
     }
 
-    private fun buildKaleidoLut(folds: Int, outIdx: IntArray, outShimmer: IntArray) {
+    private fun buildKaleidoLut(
+        folds: Int,
+        outIdx: IntArray,
+        outShimmer: IntArray,
+        outGoldRing: IntArray,
+    ) {
         val cx = (CANVAS_SIZE - 1) * 0.5
         val cy = (CANVAS_SIZE - 1) * 0.5
         val invHalf = 2.0 / CANVAS_SIZE.toDouble()
         val foldsD = folds.toDouble()
         val maxCoord = (CANVAS_SIZE - 1).toDouble()
+        val halfSector = PI / foldsD
 
         for (y in 0 until CANVAS_SIZE) {
             val dy = (y - cy) * invHalf
@@ -1191,13 +1226,14 @@ object CardCatalog {
                     else -> {
                         r = hypot(ax, ay)
                         val sector = PI / 3.0
-                        val halfSector = PI / 6.0
+                        val halfS = PI / 6.0
                         val theta = atan2(ay, ax)
                         val local = theta % sector
-                        foldedAngle = if (local > halfSector) sector - local else local
+                        foldedAngle = if (local > halfS) sector - local else local
                     }
                 }
 
+                val sectorFrac = (foldedAngle / halfSector).coerceIn(0.0, 1.0)
                 val modR = r * (0.80 + 0.14 * sin(r * 6.283185307 + foldedAngle * foldsD))
                 val sampleAngle = foldedAngle * (foldsD * 0.28)
                 val u = mirrorWrap01(0.5 + 0.46 * modR * cos(sampleAngle))
@@ -1206,8 +1242,33 @@ object CardCatalog {
                 val sy = round(v * maxCoord).toInt().coerceIn(0, CANVAS_SIZE - 1)
                 outIdx[rowOff + x] = sy * CANVAS_SIZE + sx
 
-                val shimmer = 0.92 + 0.10 * cos(foldedAngle * foldsD - r * PI)
-                outShimmer[rowOff + x] = round(shimmer * 256.0).toInt().coerceIn(200, 290)
+                // High-contrast sculpted petal border & internal filigree shading (zero runtime trig)
+                val petalWave = 0.5 + 0.5 * cos(sectorFrac * PI) // 1.0 at petal spine, 0.0 at seam
+                val seamDist = (1.0 - sectorFrac) * r.coerceAtLeast(0.18) // physical width of seam in radial space
+                val seamShade = when {
+                    r < 0.09 -> 1.18 // luminous center jewel
+                    seamDist < 0.055 -> 0.42 + (seamDist / 0.055) * 0.50 // crisp dark cloisonne petal groove
+                    else -> 1.0
+                }
+                // Secondary scalloped petal-tip contour around r ≈ 0.52 + 0.16 * petalWave
+                val petalContour = abs(r - (0.52 + 0.16 * petalWave))
+                val tipGroove = if (petalContour < 0.048) {
+                    0.50 + (petalContour / 0.048) * 0.50
+                } else {
+                    1.0
+                }
+                val outerVignette = if (r > 0.90) (1.0 - ((r - 0.90) / 0.42)).coerceIn(0.45, 1.0) else 1.0
+                val baseShimmer = 0.92 + 0.36 * petalWave + 0.08 * cos(r * PI * 3.0)
+                val combined = baseShimmer * seamShade * tipGroove * outerVignette
+                outShimmer[rowOff + x] = round(combined * 256.0).toInt().coerceIn(82, 340)
+
+                // Subtle dual brushed-gold filigree rings at r ≈ 0.35 and r ≈ 0.70
+                val dRingInner = abs(r - 0.35)
+                val dRingOuter = abs(r - 0.70)
+                val innerW = if (dRingInner < 0.042) (1.0 - dRingInner / 0.042) else 0.0
+                val outerW = if (dRingOuter < 0.045) (1.0 - dRingOuter / 0.045) else 0.0
+                val goldFactor = maxOf(innerW * innerW * 0.52, outerW * outerW * 0.46) * (0.72 + 0.28 * petalWave)
+                outGoldRing[rowOff + x] = round(goldFactor * 256.0).toInt().coerceIn(0, 148)
             }
         }
     }

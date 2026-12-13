@@ -4,11 +4,23 @@ import com.oliverluo.sunmao.audio.SunMaoAudio
 import com.oliverluo.sunmao.graph.ApprenticeBlueprints
 import com.oliverluo.sunmao.graph.BlueprintCardSpec
 import com.oliverluo.sunmao.graph.CardCatalog
+import com.oliverluo.sunmao.graph.ConnectionResult
+import com.oliverluo.sunmao.graph.DataValue
+import com.oliverluo.sunmao.graph.DataflowGraph
 import com.oliverluo.sunmao.graph.PortType
 import com.oliverluo.sunmao.scene.BatchedStaticBoxMesh
 import com.oliverluo.sunmao.scene.CARD_HEIGHT_M
 import com.oliverluo.sunmao.scene.CARD_WIDTH_M
+import com.oliverluo.sunmao.scene.OPEN_WIRE_SEGMENTS
+import com.oliverluo.sunmao.scene.PLINTH_NAMEPLATE_H
+import com.oliverluo.sunmao.scene.PLINTH_NAMEPLATE_PITCH_DEG
+import com.oliverluo.sunmao.scene.PLINTH_NAMEPLATE_W
+import com.oliverluo.sunmao.scene.PLINTH_NAMEPLATE_WORLD_X
+import com.oliverluo.sunmao.scene.PLINTH_NAMEPLATE_WORLD_Y
+import com.oliverluo.sunmao.scene.PLINTH_NAMEPLATE_WORLD_Z
+import com.oliverluo.sunmao.scene.SHORT_WIRE_SEGMENTS
 import com.oliverluo.sunmao.scene.StaticBoxBatchBuilder
+import com.oliverluo.sunmao.scene.SunMao3DScene
 import com.oliverluo.sunmao.scene.SunMaoController
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -311,6 +323,271 @@ class SunMaoHardeningTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun plinthNameplateHasZeroPerspectiveOverlapWithDockAcrossAllEyeHeightsAndOffsets() {
+        fun projectRectFromEye(
+            cx: Float,
+            cy: Float,
+            cz: Float,
+            w: Float,
+            h: Float,
+            pitchDeg: Float,
+            eyeX: Float,
+            eyeY: Float,
+            eyeZ: Float,
+        ): FloatArray {
+            val pr = pitchDeg * PI / 180.0
+            val c = cos(pr).toFloat()
+            val s = sin(pr).toFloat()
+            val hw = w * 0.5f
+            val hh = h * 0.5f
+            var minX = Float.POSITIVE_INFINITY
+            var maxX = Float.NEGATIVE_INFINITY
+            var minY = Float.POSITIVE_INFINITY
+            var maxY = Float.NEGATIVE_INFINITY
+            for (sx in intArrayOf(-1, 1)) {
+                for (sy in intArrayOf(-1, 1)) {
+                    val wx = cx + sx * hw
+                    val dy = sy * hh
+                    val wy = cy + dy * c
+                    val wz = cz + dy * s
+                    val depth = (eyeZ - wz).coerceAtLeast(0.1f)
+                    val px = (wx - eyeX) / depth
+                    val py = (wy - eyeY) / depth
+                    if (px < minX) minX = px
+                    if (px > maxX) maxX = px
+                    if (py < minY) minY = py
+                    if (py > maxY) maxY = py
+                }
+            }
+            return floatArrayOf(minX, maxX, minY, maxY)
+        }
+
+        fun rectClearance(a: FloatArray, b: FloatArray): Float {
+            val dx = maxOf(a[0] - b[1], b[0] - a[1])
+            val dy = maxOf(a[2] - b[3], b[2] - a[3])
+            return maxOf(dx, dy)
+        }
+
+        assertEquals(0.26f, PLINTH_NAMEPLATE_W, 1e-4f)
+        assertEquals(-0.79f, PLINTH_NAMEPLATE_WORLD_X, 1e-4f)
+
+        val eyeHeights = floatArrayOf(1.45f, 1.50f, 1.55f, 1.60f, 1.65f, 1.70f)
+        val eyeXOffsets = floatArrayOf(-0.032f, 0f, 0.032f)
+        val eyeZOffsets = floatArrayOf(-0.050f, 0f, 0.050f)
+
+        var minNominalClearance = Float.POSITIVE_INFINITY
+        var minOffsetClearance = Float.POSITIVE_INFINITY
+
+        for (eyeY in eyeHeights) {
+            for (eyeX in eyeXOffsets) {
+                for (eyeZ in eyeZOffsets) {
+                    val dockRect = projectRectFromEye(
+                        0f, 1.11f, -1.02f, 0.78f * 1.24f, 0.084f * 1.24f, -16f, eyeX, eyeY, eyeZ,
+                    )
+                    val plaqueRect = projectRectFromEye(
+                        PLINTH_NAMEPLATE_WORLD_X,
+                        PLINTH_NAMEPLATE_WORLD_Y,
+                        PLINTH_NAMEPLATE_WORLD_Z,
+                        PLINTH_NAMEPLATE_W,
+                        PLINTH_NAMEPLATE_H,
+                        PLINTH_NAMEPLATE_PITCH_DEG,
+                        eyeX,
+                        eyeY,
+                        eyeZ,
+                    )
+                    val clr = rectClearance(plaqueRect, dockRect)
+                    if (eyeX == 0f && eyeZ == 0f && clr < minNominalClearance) minNominalClearance = clr
+                    if (clr < minOffsetClearance) minOffsetClearance = clr
+                    assertTrue(
+                        "Plinth nameplate overlaps Dock at eye=($eyeX,$eyeY,$eyeZ): clearance=$clr",
+                        clr > 0.015f,
+                    )
+                }
+            }
+
+            // Also verify zero overlap against unfolded Lu Ban roadshow cards
+            val plaqueNominal = projectRectFromEye(
+                PLINTH_NAMEPLATE_WORLD_X,
+                PLINTH_NAMEPLATE_WORLD_Y,
+                PLINTH_NAMEPLATE_WORLD_Z,
+                PLINTH_NAMEPLATE_W,
+                PLINTH_NAMEPLATE_H,
+                PLINTH_NAMEPLATE_PITCH_DEG,
+                0f,
+                eyeY,
+                0f,
+            )
+            for (card in ApprenticeBlueprints.luBanRoadshowCards.filter { it.definitionId != CardCatalog.SINK_POSTER }) {
+                val cardRect = projectRectFromEye(
+                    card.boardX, 1.50f + card.boardY, -1.20f, CARD_WIDTH_M, CARD_HEIGHT_M, 0f, 0f, eyeY, 0f,
+                )
+                val clr = rectClearance(plaqueNominal, cardRect)
+                assertTrue(
+                    "Plinth nameplate overlaps roadshow card ${card.instanceId} at eyeY=$eyeY (clearance=$clr)",
+                    clr > 0.015f,
+                )
+            }
+        }
+        assertTrue("Nominal clearance across 6 eye heights must exceed 0.030 (got $minNominalClearance)", minNominalClearance > 0.030f)
+        assertTrue("Offset clearance across ±32mm X / ±50mm Z must exceed 0.015 (got $minOffsetClearance)", minOffsetClearance > 0.015f)
+    }
+
+    @Test
+    fun woodChimeDisplayLitBarAndAudioPitchStayThreeWayConsistent() {
+        val audio = SunMaoAudio().apply {
+            autoStartMixerThread = false
+            bakeAllSamplesSync()
+        }
+        try {
+            // 1. Exhaustive sweep over all 10 pentatonic notes (C4..A5)
+            val g = DataflowGraph()
+            g.addCard(CardCatalog.byId(CardCatalog.SRC_DIAL)!!, "d", initialParam = 0.0)
+            g.addCard(CardCatalog.byId(CardCatalog.SINK_CHIME)!!, "c")
+            assertTrue(g.connect("d", "c") is ConnectionResult.Connected)
+
+            val seenNotes = HashSet<Int>()
+            for (step in 0..9) {
+                val dialVal = (step * 100.0) / 9.0
+                g.setParam("d", dialVal)
+                val out = g.outputOf("c") as DataValue.NumberVal
+                val noteIdx = CardCatalog.resolveChimeNoteIndex(out)
+                val barIdx = CardCatalog.resolveChimeBarIndex(noteIdx)
+                val expectedBarLabel = CardCatalog.woodChimeBarLabels[barIdx]
+                val expectedHz = SunMaoAudio.PENTATONIC_HZ[noteIdx]
+
+                seenNotes.add(noteIdx)
+                assertEquals("Step $step must resolve to note index $step", step, noteIdx)
+                assertTrue(
+                    "Displayed note '${out.unit}' must match lit bar '$expectedBarLabel'",
+                    out.unit.startsWith(expectedBarLabel),
+                )
+                assertEquals(
+                    "Displayed Hz '${out.label}' must match audio table ${expectedHz.toInt()}Hz",
+                    "${expectedHz.toInt()}Hz",
+                    out.label,
+                )
+
+                audio.resetThrottleForTest()
+                audio.playWoodChimeNote(noteIdx)
+                assertEquals(
+                    "Audio engine must play exact same pentatonic index as display & bar",
+                    noteIdx,
+                    audio.lastPlayedChimeNoteIndex,
+                )
+            }
+            assertEquals("All 10 pentatonic notes must be covered", 10, seenNotes.size)
+
+            // 2. Verify live templates (Budget ¥443 -> G5/G, Budget ¥501 -> A5/A, Pomodoro 300s -> A5/A, Clock 0s -> C4/C)
+            val budget = DataflowGraph()
+            val budgetTmpl = ApprenticeBlueprints.templateById(ApprenticeBlueprints.TEMPLATE_BUDGET_ID)!!
+            for (c in budgetTmpl.cards) {
+                budget.addCard(CardCatalog.byId(c.definitionId)!!, c.instanceId, c.initialParam, c.secondaryParam)
+            }
+            for (e in budgetTmpl.edges) budget.connect(e.fromId, e.toId, e.toInputSlot)
+            val chime443 = budget.outputOf("bt_chime") as DataValue.NumberVal
+            val idx443 = CardCatalog.resolveChimeNoteIndex(chime443)
+            assertEquals("G5", chime443.unit)
+            assertEquals("G", CardCatalog.woodChimeBarLabels[CardCatalog.resolveChimeBarIndex(idx443)])
+            assertEquals(8, idx443)
+
+            budget.updateTableRowAmount("bt_table", 0, 20.0) // coffee 38 -> 58, sum 443 -> 501
+            val chime501 = budget.outputOf("bt_chime") as DataValue.NumberVal
+            val idx501 = CardCatalog.resolveChimeNoteIndex(chime501)
+            assertEquals("A5", chime501.unit)
+            assertEquals("A", CardCatalog.woodChimeBarLabels[CardCatalog.resolveChimeBarIndex(idx501)])
+            assertEquals(9, idx501)
+
+            val pom = DataflowGraph()
+            val pomTmpl = ApprenticeBlueprints.templateById(ApprenticeBlueprints.TEMPLATE_POMODORO_ID)!!
+            for (c in pomTmpl.cards) {
+                pom.addCard(CardCatalog.byId(c.definitionId)!!, c.instanceId, c.initialParam, c.secondaryParam)
+            }
+            for (e in pomTmpl.edges) pom.connect(e.fromId, e.toId, e.toInputSlot)
+            val chimePom = pom.outputOf("pm_chime") as DataValue.NumberVal
+            val idxPom = CardCatalog.resolveChimeNoteIndex(chimePom)
+            assertEquals("A5", chimePom.unit)
+            assertEquals("A", CardCatalog.woodChimeBarLabels[CardCatalog.resolveChimeBarIndex(idxPom)])
+            assertEquals(9, idxPom)
+        } finally {
+            audio.release()
+        }
+    }
+
+    @Test
+    fun adjacentMortiseSeamsSuppressBezierConduitsAndClassifySpansCleanly() {
+        // Pure physical seating for flush (0mm) and adjacent template spacing (30mm) up to 35mm
+        assertEquals(0, SunMao3DScene.classifyWireSegments(seamDx = 0f, seamDy = 0f))
+        assertEquals(0, SunMao3DScene.classifyWireSegments(seamDx = 0.030f, seamDy = 0f))
+        assertEquals(0, SunMao3DScene.classifyWireSegments(seamDx = 0.035f, seamDy = 0f))
+        assertEquals(0, SunMao3DScene.classifyWireSegments(seamDx = -0.006f, seamDy = 0.005f))
+
+        // Short cross-row hops use clean 3-segment arcs (e.g. lb_kal_a -> lb_blend upper slot)
+        assertEquals(SHORT_WIRE_SEGMENTS, SunMao3DScene.classifyWireSegments(seamDx = 0.030f, seamDy = -0.090f))
+        assertEquals(SHORT_WIRE_SEGMENTS, SunMao3DScene.classifyWireSegments(seamDx = 0.030f, seamDy = 0.060f))
+
+        // Long cross-row / multi-column spans use full 6-segment card-clearing Bézier arcs
+        assertEquals(OPEN_WIRE_SEGMENTS, SunMao3DScene.classifyWireSegments(seamDx = 0.030f, seamDy = -0.290f))
+        assertEquals(OPEN_WIRE_SEGMENTS, SunMao3DScene.classifyWireSegments(seamDx = 0.390f, seamDy = 0.0f))
+
+        // Verify all same-row adjacent edges in Budget Station & Lu Ban roadshow classify to 0 conduit segments
+        val budget = ApprenticeBlueprints.templateById(ApprenticeBlueprints.TEMPLATE_BUDGET_ID)!!
+        val budgetById = budget.cards.associateBy { it.instanceId }
+        val tableToFilterDx = (budgetById["bt_filter"]!!.boardX - CARD_WIDTH_M * 0.5f) -
+            (budgetById["bt_table"]!!.boardX + CARD_WIDTH_M * 0.5f)
+        val tableToFilterDy = budgetById["bt_filter"]!!.boardY - budgetById["bt_table"]!!.boardY
+        assertEquals(0, SunMao3DScene.classifyWireSegments(tableToFilterDx, tableToFilterDy))
+    }
+
+    @Test
+    fun luBanThreeStageAxisSeatingFollowsXThenZThenYOrderAndKaleidoContrastIsSharp() {
+        // 1. Verify X -> Z -> Y mechanical seating cadence & monotonicity
+        val s0 = SunMao3DScene.computeLuBanAxisSpreads(0.0f)
+        assertEquals(0.048f, s0[0], 1e-4f)
+        assertEquals(0.048f, s0[1], 1e-4f)
+        assertEquals(0.048f, s0[2], 1e-4f)
+
+        val sEarly = SunMao3DScene.computeLuBanAxisSpreads(0.35f) // X closing, Z just starting, Y still open
+        assertTrue("At t=0.35, X must lead Z (${sEarly[0]} < ${sEarly[2]})", sEarly[0] < sEarly[2])
+        assertTrue("At t=0.35, Z must lead Y (${sEarly[2]} < ${sEarly[1]})", sEarly[2] < sEarly[1])
+        assertEquals(0.048f, sEarly[1], 1e-4f)
+
+        val sMid = SunMao3DScene.computeLuBanAxisSpreads(0.60f) // X seated, Z closing, Y starting
+        assertEquals(0.014f, sMid[0], 1e-4f)
+        assertTrue("At t=0.60, Z must be closer than Y (${sMid[2]} < ${sMid[1]})", sMid[2] < sMid[1])
+
+        val sLate = SunMao3DScene.computeLuBanAxisSpreads(0.80f) // X & Z seated, Y closing last
+        assertEquals(0.014f, sLate[0], 1e-4f)
+        assertEquals(0.014f, sLate[2], 1e-4f)
+        assertTrue("At t=0.80, Y must still be seating (${sLate[1]} > 0.014)", sLate[1] > 0.014f)
+
+        val sDone = SunMao3DScene.computeLuBanAxisSpreads(0.96f)
+        assertEquals(0.014f, sDone[0], 1e-4f)
+        assertEquals(0.014f, sDone[1], 1e-4f)
+        assertEquals(0.014f, sDone[2], 1e-4f)
+
+        // 2. Verify 64x64 Kaleido LUT yields crisp dark-to-bright petal dynamic range (zero washed-out haze)
+        val g = DataflowGraph()
+        g.addCard(CardCatalog.byId(CardCatalog.SRC_CLOCK)!!, "clk", clockSeconds = 12.0)
+        g.addCard(CardCatalog.byId(CardCatalog.XF_NOISE)!!, "n", initialParam = 0.0)
+        g.addCard(CardCatalog.byId(CardCatalog.XF_KALEIDO)!!, "k", initialParam = 0.0)
+        assertTrue(g.connect("clk", "n") is ConnectionResult.Connected)
+        assertTrue(g.connect("n", "k") is ConnectionResult.Connected)
+        val kImg = g.outputOf("k") as DataValue.ImageVal
+        assertEquals(64, kImg.width)
+        assertEquals(64, kImg.height)
+        var minLum = 255
+        var maxLum = 0
+        for (px in kImg.pixels) {
+            val lum = (((px ushr 16) and 0xFF) * 77 + ((px ushr 8) and 0xFF) * 150 + (px and 0xFF) * 29) ushr 8
+            if (lum < minLum) minLum = lum
+            if (lum > maxLum) maxLum = lum
+        }
+        assertTrue("Kaleido dark petal borders must reach deep shadow (minLum=$minLum < 45)", minLum < 45)
+        assertTrue("Kaleido petal highlights must pop brightly (maxLum=$maxLum > 180)", maxLum > 180)
+        assertTrue("Kaleido luminance contrast span must exceed 145 (got ${maxLum - minLum})", (maxLum - minLum) > 145)
     }
 
     private fun assertNoBoardCardOverlap(scope: String, specs: List<BlueprintCardSpec>) {

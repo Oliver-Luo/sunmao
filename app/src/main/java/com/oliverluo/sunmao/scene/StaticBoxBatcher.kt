@@ -237,12 +237,12 @@ internal object StaticBoxBatchBuilder {
         )
     }
 
-    /** Builds a single 4-box Lu Ban burr bar (0 = wood bar, 1 = luminous inlay, 2 = twin metallic end-caps). */
+    /** Builds a single 4-box Lu Ban burr bar (0 = wood bar, 1 = fine luminous inlay, 2 = twin metallic end-caps). */
     fun buildLuBanBurrBarBatch(axis: Char): BatchedStaticBoxMesh {
         val (bar, inlay, caps) = when (axis) {
             'X' -> Triple(
                 BoxPartSpec(0f, 0f, 0f, 0.132f, 0.025f, 0.025f),
-                BoxPartSpec(0f, 0f, 0f, 0.136f, 0.007f, 0.027f),
+                BoxPartSpec(0f, 0f, 0f, 0.136f, 0.0040f, 0.0265f),
                 listOf(
                     BoxPartSpec(0.068f, 0f, 0f, 0.009f, 0.020f, 0.020f),
                     BoxPartSpec(-0.068f, 0f, 0f, 0.009f, 0.020f, 0.020f),
@@ -250,7 +250,7 @@ internal object StaticBoxBatchBuilder {
             )
             'Y' -> Triple(
                 BoxPartSpec(0f, 0f, 0f, 0.025f, 0.132f, 0.025f),
-                BoxPartSpec(0f, 0f, 0f, 0.007f, 0.136f, 0.027f),
+                BoxPartSpec(0f, 0f, 0f, 0.0040f, 0.136f, 0.0265f),
                 listOf(
                     BoxPartSpec(0f, 0.068f, 0f, 0.020f, 0.009f, 0.020f),
                     BoxPartSpec(0f, -0.068f, 0f, 0.020f, 0.009f, 0.020f),
@@ -258,7 +258,7 @@ internal object StaticBoxBatchBuilder {
             )
             else -> Triple(
                 BoxPartSpec(0f, 0f, 0f, 0.025f, 0.025f, 0.132f),
-                BoxPartSpec(0f, 0f, 0f, 0.027f, 0.007f, 0.136f),
+                BoxPartSpec(0f, 0f, 0f, 0.0265f, 0.0040f, 0.136f),
                 listOf(
                     BoxPartSpec(0f, 0f, 0.068f, 0.020f, 0.020f, 0.009f),
                     BoxPartSpec(0f, 0f, -0.068f, 0.020f, 0.020f, 0.009f),

@@ -128,6 +128,13 @@ fun SunMaoDockView(
                     activeContentColor = Color(0xFF1A120C),
                     activeBackgroundColor = Color(0xFFF6E7C8),
                 )
+                // Restrained bronze-walnut active state for "全解锁" so the Ghost Blueprint remains Fig 6's focal point
+                val unlockAllChipColors = ChipsDefaults.toggleableChipColors(
+                    contentColor = SpatialGlassPalette.TextPrimary,
+                    backgroundColor = Color(0xFF3A2D25).copy(alpha = 0.85f),
+                    activeContentColor = Color(0xFFFFE4A8),
+                    activeBackgroundColor = Color(0xFF563E26).copy(alpha = 0.92f),
+                )
                 val dockButtonColors = ButtonDefaults.buttonColors(
                     containerColor = Color(0xFF352820).copy(alpha = 0.90f),
                     contentColor = SpatialGlassPalette.TextPrimary,
@@ -257,9 +264,18 @@ fun SunMaoDockView(
                         isToggleOn = state.unlockAllMode,
                         onClick = onToggleUnlockAll,
                         chipSize = dockChipSize,
-                        colors = toggleColors,
+                        colors = unlockAllChipColors,
                         modifier = Modifier
                             .height(48.dp)
+                            .border(
+                                width = 1.dp,
+                                color = if (state.unlockAllMode) {
+                                    SpatialGlassPalette.BrushedBrassMain.copy(alpha = 0.68f)
+                                } else {
+                                    Color.Transparent
+                                },
+                                shape = RoundedCornerShape(999.dp),
+                            )
                             .semantics { contentDescription = "全解锁" },
                     )
 

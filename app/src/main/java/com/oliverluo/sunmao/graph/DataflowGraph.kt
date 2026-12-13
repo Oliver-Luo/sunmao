@@ -39,6 +39,9 @@ class DataflowGraph {
     var evalCount: Long = 0L
         private set
 
+    var lastEvaluatedNodeIds: List<String> = emptyList()
+        private set
+
     fun clear() {
         nodeMap.clear()
         edgeList.clear()
@@ -48,6 +51,7 @@ class DataflowGraph {
         everHadInputSlots.clear()
         luBanLock = null
         lastEvalDurationMs = 0.0
+        lastEvaluatedNodeIds = emptyList()
         nodeCounter = 0
         lockCounter = 0
     }
@@ -312,18 +316,42 @@ class DataflowGraph {
 
     fun evaluateIncremental(dirtyRoots: Collection<String>? = null): Double {
         val startNs = System.nanoTime()
-        if (dirtyRoots == null) {
+        val evaluated = if (dirtyRoots == null) {
             evaluateSubgraph(nodeMap.keys)
         } else {
             val affected = collectDownstreamSubgraph(dirtyRoots)
             if (affected.isNotEmpty()) {
                 evaluateSubgraph(affected)
+            } else {
+                emptyList()
             }
         }
         val elapsedMs = (System.nanoTime() - startNs) / 1_000_000.0
         lastEvalDurationMs = elapsedMs
+        lastEvaluatedNodeIds = evaluated
         evalCount++
         return elapsedMs
+    }
+
+    /** Computes topological hop depth (0 for roots, max(parent)+1 for downstream) over an evaluated subgraph order. */
+    fun computeHopDepths(evaluatedOrder: List<String>): Map<String, Int> {
+        if (evaluatedOrder.isEmpty()) return emptyMap()
+        val subset = evaluatedOrder.toHashSet()
+        val depths = HashMap<String, Int>(evaluatedOrder.size * 2)
+        for (id in evaluatedOrder) {
+            var depth = 0
+            val inc = incomingByNode[id]
+            if (inc != null) {
+                for (e in inc) {
+                    if (e.fromId in subset) {
+                        val parentDepth = depths[e.fromId] ?: 0
+                        if (parentDepth + 1 > depth) depth = parentDepth + 1
+                    }
+                }
+            }
+            depths[id] = depth
+        }
+        return depths
     }
 
     fun advanceLiveTime(deltaSeconds: Double): List<String> {
@@ -355,6 +383,7 @@ class DataflowGraph {
         val evaluatedOrder = evaluateSubgraph(affected)
         val elapsedMs = (System.nanoTime() - startNs) / 1_000_000.0
         lastEvalDurationMs = elapsedMs
+        lastEvaluatedNodeIds = evaluatedOrder
         evalCount++
         return evaluatedOrder
     }

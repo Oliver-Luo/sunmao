@@ -1,6 +1,9 @@
 package com.oliverluo.sunmao.ui
 
 import android.graphics.Bitmap
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -11,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,9 +25,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -39,6 +46,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
@@ -50,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oliverluo.spatialkit.GlassPanelFrame
 import com.oliverluo.spatialkit.SpatialGlassPalette
+import com.oliverluo.sunmao.graph.CardCatalog
 import com.oliverluo.sunmao.graph.PortType
 import com.oliverluo.sunmao.scene.DeskGaugeWidgetUiState
 import com.oliverluo.sunmao.scene.GhostBlueprintUiState
@@ -165,15 +174,38 @@ fun WallPosterWidgetView(state: WallPosterWidgetUiState) {
                         .fillMaxWidth()
                         .weight(1f)
                         .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF0A1417))
                         .border(1.5.dp, SpatialGlassPalette.ThermalInk.copy(alpha = 0.24f), RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center,
                 ) {
+                    // Darkened ambient extension fills horizontal margins without cropping the central mandala
                     Image(
                         bitmap = bitmap,
-                        contentDescription = "空间壁画 ${state.title}",
+                        contentDescription = null,
                         contentScale = ContentScale.Crop,
                         filterQuality = FilterQuality.High,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().alpha(0.36f),
                     )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color(0xFF061013).copy(alpha = 0.44f)),
+                    )
+                    // Full uncropped 1:1 symmetrical kaleidoscope centerpiece framed cleanly in fine gold
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .aspectRatio(1f)
+                            .border(1.dp, SpatialGlassPalette.BrushedBrassLight.copy(alpha = 0.50f)),
+                    ) {
+                        Image(
+                            bitmap = bitmap,
+                            contentDescription = "空间壁画 ${state.title}",
+                            contentScale = ContentScale.Fit,
+                            filterQuality = FilterQuality.High,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(
@@ -215,7 +247,12 @@ fun WallPosterWidgetView(state: WallPosterWidgetUiState) {
 @Composable
 fun DeskGaugeWidgetView(state: DeskGaugeWidgetUiState) {
     val span = (state.maxHint - state.minHint).coerceAtLeast(1.0)
-    val frac = ((state.value - state.minHint) / span).toFloat().coerceIn(0f, 1f)
+    val targetFrac = ((state.value - state.minHint) / span).toFloat().coerceIn(0f, 1f)
+    val frac by animateFloatAsState(
+        targetValue = targetFrac,
+        animationSpec = tween(durationMillis = 260),
+        label = "deskGaugeFrac",
+    )
 
     PicoTheme {
         GlassPanelFrame(
@@ -643,11 +680,19 @@ fun ReceiptWidgetView(state: ReceiptWidgetUiState) {
  */
 @Composable
 fun WoodChimeWidgetView(state: WoodChimeWidgetUiState) {
-    val barLabels = listOf("C", "D", "E", "G", "A")
+    val barLabels = CardCatalog.woodChimeBarLabels
     val barHeights = listOf(1.0f, 0.88f, 0.78f, 0.68f, 0.58f)
+    val strikeFlash = remember { Animatable(0f) }
+    LaunchedEffect(state.pulseCounter) {
+        if (state.pulseCounter > 0L) {
+            strikeFlash.snapTo(1f)
+            strikeFlash.animateTo(0f, animationSpec = tween(durationMillis = 160))
+        }
+    }
+    val flash = strikeFlash.value
     val activeBarBrush = Brush.verticalGradient(
         colors = listOf(
-            Color(0xFFFFE598),
+            Color(0xFFFFF4C2).copy(alpha = 0.88f + 0.12f * flash),
             SpatialGlassPalette.GoldTenon,
             Color(0xFFD99124),
         )
@@ -717,8 +762,8 @@ fun WoodChimeWidgetView(state: WoodChimeWidgetUiState) {
                                     .clip(RoundedCornerShape(9.dp))
                                     .background(if (active) activeBarBrush else idleRosewoodBrush)
                                     .border(
-                                        width = if (active) 2.dp else 1.2.dp,
-                                        color = if (active) Color(0xFFFFF6D6) else SpatialGlassPalette.BrushedBrassMain.copy(alpha = 0.42f),
+                                        width = if (active) (2.0f + 1.4f * flash).dp else 1.2.dp,
+                                        color = if (active) Color(0xFFFFFBE6) else SpatialGlassPalette.BrushedBrassMain.copy(alpha = 0.42f),
                                         shape = RoundedCornerShape(9.dp),
                                     )
                                     .padding(vertical = 6.dp),
@@ -774,18 +819,18 @@ fun GhostBlueprintView(
     PicoTheme {
         GlassPanelFrame(
             cornerRadius = 26.dp,
-            scrimAlpha = 0.56f,
+            scrimAlpha = 0.70f,
             highlightAccent = accent,
             modifier = Modifier.drawWithContent {
                 drawContent()
                 drawRoundRect(
-                    color = accent.copy(alpha = 0.82f),
+                    color = accent.copy(alpha = 0.94f),
                     topLeft = Offset(3.dp.toPx(), 3.dp.toPx()),
                     size = Size(size.width - 6.dp.toPx(), size.height - 6.dp.toPx()),
                     cornerRadius = CornerRadius(23.dp.toPx(), 23.dp.toPx()),
                     style = Stroke(
-                        width = 2.2.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f)),
+                        width = 2.8.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(16f, 10f)),
                     ),
                 )
             },
@@ -794,17 +839,17 @@ fun GhostBlueprintView(
                 modifier = Modifier
                     .fillMaxSize()
                     .clickable { onSeatGhost() }
-                    .padding(18.dp)
+                    .padding(horizontal = 18.dp, vertical = 14.dp)
                     .semantics { contentDescription = "入榫幽灵框 ${state.targetTitle}" },
-                verticalArrangement = Arrangement.Center,
+                verticalArrangement = Arrangement.SpaceBetween,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .background(accent.copy(alpha = 0.24f))
+                        .background(accent.copy(alpha = 0.28f))
                         .border(1.5.dp, accent, RoundedCornerShape(10.dp))
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                        .padding(horizontal = 14.dp, vertical = 5.dp),
                 ) {
                     Text(
                         text = "图谱 ${state.blueprintIndex} · ${state.tenonType.shapeZh}",
@@ -813,20 +858,85 @@ fun GhostBlueprintView(
                         maxLines = 1,
                     )
                 }
-                Spacer(modifier = Modifier.height(14.dp))
-                Text(
-                    text = state.targetTitle,
-                    style = PicoTheme.typography.headlineSmall.copy(fontSize = 28.sp, fontWeight = FontWeight.Bold),
-                    color = Color.White,
-                    maxLines = 1,
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = "轻点此框或从工具箱拖入",
-                    style = PicoTheme.typography.bodyMedium.copy(fontSize = 18.sp, fontWeight = FontWeight.Medium),
-                    color = SpatialGlassPalette.TextPrimary,
-                    maxLines = 1,
-                )
+
+                // Minimalist target silhouette (compact dial for SINK_GAUGE, geometric tenon silhouette for others)
+                Canvas(modifier = Modifier.size(66.dp)) {
+                    val c = Offset(size.width * 0.5f, size.height * 0.52f)
+                    val r = size.minDimension * 0.42f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(accent.copy(alpha = 0.28f), Color.Transparent),
+                            center = c,
+                            radius = size.minDimension * 0.52f,
+                        ),
+                        radius = size.minDimension * 0.52f,
+                        center = c,
+                    )
+                    if (state.targetDefId == CardCatalog.SINK_GAUGE) {
+                        drawArc(
+                            color = accent.copy(alpha = 0.92f),
+                            startAngle = 150f,
+                            sweepAngle = 240f,
+                            useCenter = false,
+                            topLeft = Offset(c.x - r, c.y - r),
+                            size = Size(r * 2f, r * 2f),
+                            style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round),
+                        )
+                        val needleRad = 305.0 * PI / 180.0
+                        drawLine(
+                            color = SpatialGlassPalette.GoldTenon,
+                            start = c,
+                            end = Offset(
+                                c.x + (cos(needleRad) * r * 0.85f).toFloat(),
+                                c.y + (sin(needleRad) * r * 0.85f).toFloat(),
+                            ),
+                            strokeWidth = 3.2.dp.toPx(),
+                            cap = StrokeCap.Round,
+                        )
+                        drawCircle(color = Color.White, radius = 3.5.dp.toPx(), center = c)
+                    } else {
+                        when (state.tenonType) {
+                            PortType.TABLE -> drawRoundRect(
+                                color = accent.copy(alpha = 0.92f),
+                                topLeft = Offset(c.x - r * 0.82f, c.y - r * 0.82f),
+                                size = Size(r * 1.64f, r * 1.64f),
+                                cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+                                style = Stroke(width = 3.5.dp.toPx()),
+                            )
+                            PortType.IMAGE -> rotate(degrees = 45f, pivot = c) {
+                                drawRoundRect(
+                                    color = accent.copy(alpha = 0.92f),
+                                    topLeft = Offset(c.x - r * 0.72f, c.y - r * 0.72f),
+                                    size = Size(r * 1.44f, r * 1.44f),
+                                    cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+                                    style = Stroke(width = 3.5.dp.toPx()),
+                                )
+                            }
+                            PortType.NUMBER -> drawCircle(
+                                color = accent.copy(alpha = 0.92f),
+                                radius = r * 0.85f,
+                                center = c,
+                                style = Stroke(width = 3.5.dp.toPx()),
+                            )
+                        }
+                    }
+                }
+
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = state.targetTitle,
+                        style = PicoTheme.typography.headlineSmall.copy(fontSize = 27.sp, fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                        maxLines = 1,
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "点一下，接通${state.targetTitle}",
+                        style = PicoTheme.typography.titleSmall.copy(fontSize = 19.sp, fontWeight = FontWeight.SemiBold),
+                        color = accent,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
@@ -880,22 +990,22 @@ fun PlinthNameplateView(state: PlinthNameplateUiState) {
                         color = Color(0xFFF3D58D).copy(alpha = 0.65f),
                         shape = RoundedCornerShape(10.dp),
                     )
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 // Live brushed-brass + emerald pulse indicator rivet
                 Box(
                     modifier = Modifier
-                        .size(20.dp)
+                        .size(16.dp)
                         .clip(CircleShape)
                         .background(dotColor.copy(alpha = 0.28f))
-                        .border(2.dp, dotColor, CircleShape),
+                        .border(1.8.dp, dotColor, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(10.dp)
+                            .size(8.dp)
                             .clip(CircleShape)
                             .background(dotColor),
                     )
@@ -908,22 +1018,24 @@ fun PlinthNameplateView(state: PlinthNameplateUiState) {
                     Text(
                         text = state.title,
                         style = PicoTheme.typography.headlineSmall.copy(
-                            fontSize = 30.sp,
+                            fontSize = 26.sp,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.0.sp,
+                            letterSpacing = 0.6.sp,
                         ),
                         color = Color(0xFFFFF2CE),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = state.subtitle,
                         style = PicoTheme.typography.titleSmall.copy(
-                            fontSize = 23.sp,
+                            fontSize = 19.sp,
                             fontWeight = FontWeight.Medium,
                             fontFamily = FontFamily.Monospace,
                         ),
                         color = Color(0xFFE5BA68),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

@@ -209,6 +209,8 @@ class SunMaoAudio {
         private set
     @Volatile internal var lastActiveVoiceCount: Int = 0
         private set
+    @Volatile internal var lastPlayedChimeNoteIndex: Int = -1
+        private set
 
     /**
      * Pre-bakes all tiny wood/marimba buffers and starts the single long-lived MODE_STREAM mixer thread.
@@ -267,16 +269,27 @@ class SunMaoAudio {
         enqueueTrigger(KIND_MARIMBA, barIdx = idx, gain = 0.24f, delaySamples = 0)
     }
 
-    /** Acoustic Wood Chime sink voice mapped smoothly from live numeric input to pentatonic bar. */
-    fun playWoodChimeSink(numericValue: Double) {
+    /** Acoustic Wood Chime sink voice mapped directly from the unified CardCatalog pentatonic index (0..9). */
+    fun playWoodChimeNote(noteIndex: Int) {
         if (released.get()) return
         val now = System.currentTimeMillis()
         val prev = lastChimeMs.get()
         if (now - prev < 240L) return
         if (!lastChimeMs.compareAndSet(prev, now)) return
         ensureStartedLazy()
-        val idx = abs(numericValue.toInt()).mod(PENTATONIC_HZ.size)
+        val idx = noteIndex.coerceIn(0, PENTATONIC_HZ.lastIndex)
+        lastPlayedChimeNoteIndex = idx
         enqueueTrigger(KIND_MARIMBA, barIdx = idx, gain = 0.42f, delaySamples = 0)
+    }
+
+    /** Backwards-compatible Wood Chime entry delegating to [playWoodChimeNote]. */
+    fun playWoodChimeSink(numericValue: Double) {
+        playWoodChimeNote(abs(numericValue.toInt()).mod(PENTATONIC_HZ.size))
+    }
+
+    internal fun resetThrottleForTest() {
+        lastChimeMs.set(0L)
+        lastPulseMs.set(0L)
     }
 
     /** Sequential wooden mortise-and-tenon clack during Lu Ban Lock folding or unfolding. */

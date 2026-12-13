@@ -1,6 +1,9 @@
 package com.oliverluo.sunmao.ui
 
 import android.graphics.Bitmap
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -13,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,7 +27,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -123,11 +130,28 @@ fun SunMaoCardView(
     val contentAlpha = if (state.isStale) 0.42f else 1f
     val semanticAccent = if (state.isStale) SpatialGlassPalette.CrimsonAlert else resolveCardSemanticAccent(state)
 
+    // Localized causal wave pulse (fires strictly when this card is in the evaluated downstream subgraph)
+    val causalGlow = remember(state.slotIndex, state.instanceId) { Animatable(0f) }
+    LaunchedEffect(state.causalPulseToken) {
+        if (state.causalPulseToken > 0L) {
+            if (state.causalPulseDelayMs > 0) {
+                delay(state.causalPulseDelayMs.toLong())
+            }
+            causalGlow.snapTo(1f)
+            causalGlow.animateTo(0f, animationSpec = tween(durationMillis = 320))
+        }
+    }
+    val pulse = causalGlow.value
+
     PicoTheme {
         GlassPanelFrame(
             cornerRadius = 24.dp,
             scrimAlpha = 0.94f,
-            highlightAccent = if (state.isStale) SpatialGlassPalette.CrimsonAlert else null,
+            highlightAccent = when {
+                state.isStale -> SpatialGlassPalette.CrimsonAlert
+                pulse > 0.05f -> semanticAccent
+                else -> null
+            },
             modifier = Modifier.drawWithContent {
                 val cr = CornerRadius(24.dp.toPx(), 24.dp.toPx())
 
@@ -251,6 +275,30 @@ fun SunMaoCardView(
                 drawLine(miterColor, Offset(r - arm, b), Offset(r, b), strokeW, StrokeCap.Round)
                 drawLine(miterColor, Offset(r, b), Offset(r, b - arm), strokeW, StrokeCap.Round)
                 drawRect(color = miterColor, topLeft = Offset(r - pinSize + 1f, b - pinSize + 1f), size = Size(pinSize, pinSize))
+
+                // Crisp causal wave highlight sheen & right output-core spark when real data flows through this card
+                if (pulse > 0.01f && !state.isStale) {
+                    drawRoundRect(
+                        color = semanticAccent.copy(alpha = 0.58f * pulse),
+                        topLeft = Offset(frameOff, frameOff),
+                        size = Size(size.width - frameOff * 2f, size.height - frameOff * 2f),
+                        cornerRadius = CornerRadius(23.dp.toPx(), 23.dp.toPx()),
+                        style = Stroke(width = (3.4f + 2.2f * pulse).dp.toPx()),
+                    )
+                    if (state.outputType != null) {
+                        val coreY = size.height * 0.5f
+                        drawCircle(
+                            color = semanticAccent.copy(alpha = 0.42f * pulse),
+                            radius = (11f + 6f * pulse).dp.toPx(),
+                            center = Offset(size.width - 5.dp.toPx(), coreY),
+                        )
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.85f * pulse),
+                            radius = 4.dp.toPx(),
+                            center = Offset(size.width - 5.dp.toPx(), coreY),
+                        )
+                    }
+                }
             },
         ) {
             Column(
@@ -332,8 +380,8 @@ fun SunMaoCardView(
                         Text(
                             text = state.title,
                             style = PicoTheme.typography.titleMedium.copy(
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                fontSize = if (state.title.length >= 4) 23.sp else 25.sp,
+                                fontWeight = FontWeight.Bold,
                             ),
                             color = SpatialGlassPalette.TextPrimary,
                             maxLines = 1,
@@ -385,18 +433,18 @@ fun SunMaoCardView(
                                 modifier = Modifier
                                     .heightIn(min = 44.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFF1A120D).copy(alpha = 0.66f))
-                                    .border(1.dp, MiterJoineryGold.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                                    .background(Color(0xFF1A120D).copy(alpha = 0.72f))
+                                    .border(1.dp, MiterJoineryGold.copy(alpha = 0.52f), RoundedCornerShape(10.dp))
                                     .clickable { onCycleParam() }
-                                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
                                     .semantics { contentDescription = "调节 ${state.title}" },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
                                     text = state.paramLabel,
                                     style = PicoTheme.typography.labelMedium.copy(
-                                        fontSize = 17.sp,
-                                        fontWeight = FontWeight.Medium,
+                                        fontSize = 19.sp,
+                                        fontWeight = FontWeight.SemiBold,
                                     ),
                                     color = Color(0xFFFFF4DC),
                                     maxLines = 1,
@@ -447,12 +495,15 @@ fun SunMaoCardView(
                             CardCatalog.SRC_TABLE -> EditableTableSourceVisual(
                                 rows = state.editableRows,
                                 fallbackTable = state.output as? DataValue.Table,
+                                editedRowIndex = state.lastEditedRowIndex,
+                                causalGlow = pulse,
                                 onAdjustRow = onAdjustTableRow,
                             )
                             else -> GenericOutputVisual(
                                 definitionId = state.definitionId,
                                 output = state.output,
                                 isStale = state.isStale,
+                                causalGlow = pulse,
                             )
                         }
                     }
@@ -639,6 +690,8 @@ private fun PomodoroTimerSourceVisual(
 private fun EditableTableSourceVisual(
     rows: List<EditableTableRow>,
     fallbackTable: DataValue.Table?,
+    editedRowIndex: Int,
+    causalGlow: Float,
     onAdjustRow: (Int, Double) -> Unit,
 ) {
     val activeRows = if (rows.isNotEmpty()) {
@@ -676,10 +729,17 @@ private fun EditableTableSourceVisual(
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             activeRows.take(5).forEachIndexed { idx, row ->
+                val rowHighlight = if (idx == editedRowIndex && causalGlow > 0.02f) {
+                    Color(0xFFFFCF54).copy(alpha = 0.34f * causalGlow)
+                } else {
+                    Color.Transparent
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(rowHighlight),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -809,19 +869,39 @@ private fun GenericOutputVisual(
     definitionId: String,
     output: DataValue,
     isStale: Boolean,
+    causalGlow: Float = 0f,
 ) {
     when (output) {
         is DataValue.Table -> {
-            if (definitionId == CardCatalog.XF_FILTER || output.filteredOutRows.isNotEmpty()) {
-                FilterTableVisual(table = output)
-            } else {
-                CompactTableVisual(table = output)
+            when {
+                definitionId == CardCatalog.SINK_RECEIPT -> ReceiptSinkSummaryVisual(
+                    table = output,
+                    causalGlow = causalGlow,
+                )
+                definitionId == CardCatalog.XF_FILTER || output.filteredOutRows.isNotEmpty() -> FilterTableVisual(
+                    table = output,
+                    causalGlow = causalGlow,
+                )
+                else -> CompactTableVisual(table = output)
             }
         }
-        is DataValue.NumberVal -> NumberReadoutVisual(
-            number = output,
-            isChimeNote = definitionId == CardCatalog.SINK_CHIME,
-        )
+        is DataValue.NumberVal -> {
+            when (definitionId) {
+                CardCatalog.SINK_GAUGE -> CompactGaugeCardVisual(
+                    number = output,
+                    causalGlow = causalGlow,
+                )
+                CardCatalog.SINK_CHIME -> ChimeSinkCardVisual(
+                    number = output,
+                    causalGlow = causalGlow,
+                )
+                else -> NumberReadoutVisual(
+                    number = output,
+                    isSumTransform = definitionId == CardCatalog.XF_SUM,
+                    causalGlow = causalGlow,
+                )
+            }
+        }
         is DataValue.ImageVal -> ImagePreviewVisual(image = output, isStale = isStale)
         DataValue.Stale -> StatusPlaceholderVisual(label = "上游已断开", isStale = true)
         DataValue.Empty -> StatusPlaceholderVisual(label = "靠边咬合连接", isStale = false)
@@ -829,7 +909,7 @@ private fun GenericOutputVisual(
 }
 
 @Composable
-private fun FilterTableVisual(table: DataValue.Table) {
+private fun FilterTableVisual(table: DataValue.Table, causalGlow: Float = 0f) {
     val lCol = table.labelColumn.ifBlank { table.columns.firstOrNull().orEmpty() }
     val vCol = table.valueColumn.ifBlank { table.columns.lastOrNull().orEmpty() }
     val keptSum = table.rows.sumOf { it[vCol]?.toDoubleOrNull() ?: 0.0 }
@@ -842,7 +922,15 @@ private fun FilterTableVisual(table: DataValue.Table) {
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
                         .background(CardRowLacquerBg)
-                        .border(0.8.dp, CardRowLacquerBorder, RoundedCornerShape(8.dp))
+                        .border(
+                            width = if (causalGlow > 0.05f) 1.2.dp else 0.8.dp,
+                            color = if (causalGlow > 0.05f) {
+                                SpatialGlassPalette.GoldTenon.copy(alpha = 0.25f + 0.55f * causalGlow)
+                            } else {
+                                CardRowLacquerBorder
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                        )
                         .padding(horizontal = 12.dp, vertical = 5.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
@@ -979,12 +1067,13 @@ private fun CompactTableVisual(table: DataValue.Table) {
 @Composable
 private fun NumberReadoutVisual(
     number: DataValue.NumberVal,
-    isChimeNote: Boolean = false,
+    isSumTransform: Boolean = false,
+    causalGlow: Float = 0f,
 ) {
-    val primaryText = if (isChimeNote && number.unit.isNotBlank()) {
-        number.unit
-    } else {
-        "${number.unit}${formatCleanNumber(number.value)}"
+    val primaryText = "${number.unit}${formatCleanNumber(number.value)}"
+    val subtitleText = when {
+        isSumTransform && number.itemCount > 0 -> "${number.itemCount} 项入账"
+        else -> number.label
     }
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -994,23 +1083,346 @@ private fun NumberReadoutVisual(
         Text(
             text = primaryText,
             style = PicoTheme.typography.displaySmall.copy(
-                fontSize = 46.sp,
+                fontSize = if (isSumTransform) 55.sp else 50.sp,
                 fontWeight = FontWeight.Bold,
             ),
-            color = if (isChimeNote) SpatialGlassPalette.GoldTenon else SpatialGlassPalette.TextPrimary,
+            color = if (causalGlow > 0.1f) {
+                Color(0xFFFFFFFF)
+            } else {
+                SpatialGlassPalette.TextPrimary
+            },
             maxLines = 1,
         )
-        if (number.label.isNotEmpty()) {
+        if (subtitleText.isNotEmpty()) {
             Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (isSumTransform) {
+                    Box(
+                        modifier = Modifier
+                            .size((8f + 3f * causalGlow).dp)
+                            .clip(CircleShape)
+                            .background(SpatialGlassPalette.BlueGlow.copy(alpha = 0.72f + 0.28f * causalGlow)),
+                    )
+                }
+                Text(
+                    text = subtitleText,
+                    style = PicoTheme.typography.bodyMedium.copy(
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = if (isSumTransform) SpatialGlassPalette.BlueGlow else SpatialGlassPalette.TextSecondary,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Distinct compact analog dial & meter presentation for SINK_GAUGE cards so the Gauge card
+ * is immediately recognizable as a mechanical meter rather than duplicating XF_SUM's numeric readout.
+ */
+@Composable
+private fun CompactGaugeCardVisual(
+    number: DataValue.NumberVal,
+    causalGlow: Float = 0f,
+) {
+    val span = (number.maxHint.coerceAtLeast(number.value.coerceAtLeast(10.0)) - number.minHint).coerceAtLeast(1.0)
+    val targetFrac = ((number.value - number.minHint) / span).toFloat().coerceIn(0f, 1f)
+    val animatedFrac by animateFloatAsState(
+        targetValue = targetFrac,
+        animationSpec = tween(durationMillis = 260),
+        label = "cardGaugeFrac",
+    )
+
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.SpaceBetween,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize().padding(4.dp)) {
+                val c = Offset(size.width * 0.5f, size.height * 0.56f)
+                val dialR = size.minDimension * 0.48f
+
+                // Matte slate instrument well
+                drawCircle(
+                    color = Color(0xFF120F0E),
+                    radius = dialR,
+                    center = c,
+                )
+                drawCircle(
+                    color = MiterJoineryGold.copy(alpha = 0.55f + 0.35f * causalGlow),
+                    radius = dialR,
+                    center = c,
+                    style = Stroke(width = 2.dp.toPx()),
+                )
+
+                // 16 calibration ticks over 220° sweep
+                val ticks = 16
+                for (i in 0..ticks) {
+                    val major = i % 4 == 0
+                    val deg = 160.0 + (220.0 * i / ticks.toDouble())
+                    val rad = deg * PI / 180.0
+                    val ca = cos(rad).toFloat()
+                    val sa = sin(rad).toFloat()
+                    val outer = dialR - 4.dp.toPx()
+                    val inner = outer - (if (major) 7.dp.toPx() else 3.8.dp.toPx())
+                    drawLine(
+                        color = if (major) SpatialGlassPalette.BrushedBrassLight.copy(alpha = 0.78f)
+                        else Color.White.copy(alpha = 0.25f),
+                        start = Offset(c.x + ca * inner, c.y + sa * inner),
+                        end = Offset(c.x + ca * outer, c.y + sa * outer),
+                        strokeWidth = if (major) 1.6.dp.toPx() else 0.9.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                }
+
+                // Track + luminous cyan progress arc
+                val arcR = dialR * 0.76f
+                val arcTL = Offset(c.x - arcR, c.y - arcR)
+                val arcSz = Size(arcR * 2f, arcR * 2f)
+                val sw = 7.5.dp.toPx()
+                drawArc(
+                    color = Color.White.copy(alpha = 0.14f),
+                    startAngle = 160f,
+                    sweepAngle = 220f,
+                    useCenter = false,
+                    topLeft = arcTL,
+                    size = arcSz,
+                    style = Stroke(width = sw, cap = StrokeCap.Round),
+                )
+                drawArc(
+                    color = SpatialGlassPalette.BlueGlow,
+                    startAngle = 160f,
+                    sweepAngle = 220f * animatedFrac,
+                    useCenter = false,
+                    topLeft = arcTL,
+                    size = arcSz,
+                    style = Stroke(width = sw, cap = StrokeCap.Round),
+                )
+
+                // Peripheral brass needle pointer riding outside the center text
+                val rad = (160.0 + 220.0 * animatedFrac) * PI / 180.0
+                val cn = cos(rad).toFloat()
+                val sn = sin(rad).toFloat()
+                drawLine(
+                    color = SpatialGlassPalette.GoldTenon,
+                    start = Offset(c.x + cn * (dialR * 0.60f), c.y + sn * (dialR * 0.60f)),
+                    end = Offset(c.x + cn * (dialR * 0.94f), c.y + sn * (dialR * 0.94f)),
+                    strokeWidth = 3.4.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+            }
+            Text(
+                text = "${number.unit}${formatCleanNumber(number.value)}",
+                style = PicoTheme.typography.headlineSmall.copy(
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = SpatialGlassPalette.TextPrimary,
+                maxLines = 1,
+            )
+        }
+        Text(
+            text = "桌面表盘 · 联动",
+            style = PicoTheme.typography.labelMedium.copy(
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+            ),
+            color = SpatialGlassPalette.BlueGlow.copy(alpha = 0.88f),
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * Distinct ticket-dispenser summary visual for SINK_RECEIPT cards (complete itemized receipt
+ * lives on the physical cotton-paper Room Widget on the front-right desk).
+ */
+@Composable
+private fun ReceiptSinkSummaryVisual(
+    table: DataValue.Table,
+    causalGlow: Float = 0f,
+) {
+    val vCol = table.valueColumn.ifBlank { table.columns.lastOrNull().orEmpty() }
+    val sum = table.rows.sumOf { it[vCol]?.replace("¥", "")?.toDoubleOrNull() ?: 0.0 }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(vertical = 4.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // Warm cotton-paper ticket stub summary badge
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .clip(RoundedCornerShape(12.dp))
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            SpatialGlassPalette.ThermalPaperTop,
+                            SpatialGlassPalette.ThermalPaperBottom,
+                        )
+                    )
+                )
+                .border(
+                    width = if (causalGlow > 0.05f) 1.8.dp else 1.dp,
+                    color = if (causalGlow > 0.05f) SpatialGlassPalette.GoldTenon else Color(0xFFB39D7E),
+                    shape = RoundedCornerShape(12.dp),
+                )
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "已出票 · ${table.rows.size} 项",
+                    style = PicoTheme.typography.titleSmall.copy(
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                    ),
+                    color = SpatialGlassPalette.ThermalInk,
+                    maxLines = 1,
+                )
+                if (table.filteredOutRows.isNotEmpty()) {
+                    Text(
+                        text = "筛除 ${table.filteredOutRows.size}",
+                        style = PicoTheme.typography.labelMedium.copy(
+                            fontSize = 15.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        color = SpatialGlassPalette.ThermalInkMuted,
+                        maxLines = 1,
+                    )
+                }
+            }
+            Text(
+                text = "实付 ¥${formatCleanNumber(sum)}",
+                style = PicoTheme.typography.headlineSmall.copy(
+                    fontSize = 31.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                ),
+                color = SpatialGlassPalette.ThermalInk,
+                maxLines = 1,
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(SpatialGlassPalette.ThermalInk.copy(alpha = 0.22f)),
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = "完整明细见右下热敏小票 →",
+            style = PicoTheme.typography.labelMedium.copy(
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+            ),
+            color = SpatialGlassPalette.GoldTenon.copy(alpha = 0.90f),
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * Distinct pentatonic wood-chime card readout with unified 5-bar indicator synced to CardCatalog.
+ */
+@Composable
+private fun ChimeSinkCardVisual(
+    number: DataValue.NumberVal,
+    causalGlow: Float = 0f,
+) {
+    val noteIdx = CardCatalog.resolveChimeNoteIndex(number)
+    val activeBar = CardCatalog.resolveChimeBarIndex(noteIdx)
+    val labels = CardCatalog.woodChimeBarLabels
+    val noteName = number.unit.ifBlank { CardCatalog.pentatonicNotes[noteIdx].first }
+
+    Column(
+        modifier = Modifier.fillMaxSize().padding(vertical = 4.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = noteName,
+                style = PicoTheme.typography.displaySmall.copy(
+                    fontSize = 40.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = SpatialGlassPalette.GoldTenon,
+                maxLines = 1,
+            )
             Text(
                 text = number.label,
-                style = PicoTheme.typography.bodyMedium.copy(
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Medium,
+                style = PicoTheme.typography.titleSmall.copy(
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = FontFamily.Monospace,
                 ),
                 color = SpatialGlassPalette.TextSecondary,
                 maxLines = 1,
             )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            val heights = listOf(1.0f, 0.88f, 0.78f, 0.68f, 0.58f)
+            labels.forEachIndexed { idx, lbl ->
+                val isLit = idx == activeBar
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(heights[idx])
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(
+                            if (isLit) {
+                                SpatialGlassPalette.GoldTenon.copy(alpha = 0.85f + 0.15f * causalGlow)
+                            } else {
+                                Color(0xFF4B2D1A)
+                            }
+                        )
+                        .border(
+                            width = if (isLit) 1.5.dp else 0.8.dp,
+                            color = if (isLit) Color(0xFFFFF4C8) else MiterJoineryGold.copy(alpha = 0.32f),
+                            shape = RoundedCornerShape(7.dp),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = lbl,
+                        style = PicoTheme.typography.labelLarge.copy(
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = if (isLit) Color(0xFF1A120B) else SpatialGlassPalette.TextPrimary,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
     }
 }

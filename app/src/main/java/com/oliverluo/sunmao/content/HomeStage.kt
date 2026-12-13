@@ -15,6 +15,8 @@ import com.oliverluo.sunmao.graph.CardCatalog
 import com.oliverluo.sunmao.scene.CARD_HEIGHT_M
 import com.oliverluo.sunmao.scene.CARD_WIDTH_M
 import com.oliverluo.sunmao.scene.MAX_CARD_SLOTS
+import com.oliverluo.sunmao.scene.PLINTH_NAMEPLATE_H
+import com.oliverluo.sunmao.scene.PLINTH_NAMEPLATE_W
 import com.oliverluo.sunmao.scene.SunMao3DScene
 import com.oliverluo.sunmao.scene.SunMaoController
 import com.oliverluo.sunmao.ui.DeskGaugeWidgetView
@@ -60,8 +62,8 @@ private const val RECEIPT_WIDGET_W = 0.30f
 private const val RECEIPT_WIDGET_H = 0.29f
 private const val CHIME_WIDGET_W = 0.30f
 private const val CHIME_WIDGET_H = 0.22f
-private const val NAMEPLATE_W = 0.36f
-private const val NAMEPLATE_H = 0.108f
+private const val NAMEPLATE_W = PLINTH_NAMEPLATE_W
+private const val NAMEPLATE_H = PLINTH_NAMEPLATE_H
 
 @Composable
 fun HomeStage() {
