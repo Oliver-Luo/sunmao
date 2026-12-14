@@ -59,6 +59,7 @@ fun ToolChestDrawerView(
     onSpawnCompoundCard: (String) -> Unit,
     onSelectBlueprint: (Int) -> Unit,
     onLoadTemplate: (String) -> Unit,
+    onLoadEightCardDag: () -> Unit,
     onLaunchLuBanCycle: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -96,9 +97,21 @@ fun ToolChestDrawerView(
                         maxLines = 1,
                     )
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        DrawerActionPill(
+                            label = "三卡首屏",
+                            desc = "加载三卡精简首屏",
+                            accent = SpatialGlassPalette.BlueGlow,
+                            onClick = { onLoadTemplate(ApprenticeBlueprints.TEMPLATE_LEAN_SHOWCASE_ID) },
+                        )
+                        DrawerActionPill(
+                            label = "八卡DAG",
+                            desc = "加载八卡实时DAG",
+                            accent = SpatialGlassPalette.PurpleGlow,
+                            onClick = onLoadEightCardDag,
+                        )
                         DrawerActionPill(
                             label = "个人预算仪",
                             desc = "加载个人预算仪",
@@ -114,17 +127,17 @@ fun ToolChestDrawerView(
                         DrawerActionPill(
                             label = "鲁班循环",
                             desc = "启动八卡鲁班循环",
-                            accent = SpatialGlassPalette.PurpleGlow,
+                            accent = SpatialGlassPalette.BrushedBrassLight,
                             onClick = onLaunchLuBanCycle,
                         )
                         Box(
                             modifier = Modifier
                                 .heightIn(min = 46.dp)
-                                .widthIn(min = 76.dp)
+                                .widthIn(min = 68.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(Color.White.copy(alpha = 0.16f))
                                 .clickable { onClose() }
-                                .padding(horizontal = 16.dp, vertical = 10.dp)
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
                                 .semantics { contentDescription = "关闭工具箱" },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -321,7 +334,7 @@ private fun DrawerActionPill(
             .background(accent.copy(alpha = 0.26f))
             .border(1.2.dp, accent, RoundedCornerShape(12.dp))
             .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
             .semantics { contentDescription = desc },
         contentAlignment = Alignment.Center,
     ) {

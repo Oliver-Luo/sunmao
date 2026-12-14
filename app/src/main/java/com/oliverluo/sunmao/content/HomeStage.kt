@@ -128,6 +128,7 @@ fun HomeStage() {
                 SunMaoDockView(
                     state = controller.dockState.value,
                     onToggleDrawer = controller::toggleToolChestDrawer,
+                    onTogglePreset = controller::toggleLeanOrEightCardPreset,
                     onNextBlueprint = controller::nextBlueprint,
                     onToggleLuBanLock = { controller.toggleLuBanLock() },
                     onSaveCompoundBlock = { controller.saveCurrentLuBanAsCompoundBlock() },
@@ -145,6 +146,7 @@ fun HomeStage() {
                     onSpawnCompoundCard = controller::spawnCompoundCardFromDrawer,
                     onSelectBlueprint = { idx -> controller.loadBlueprint(idx, persist = true) },
                     onLoadTemplate = controller::loadLivingRoomTemplate,
+                    onLoadEightCardDag = { controller.loadLuBanRoadshow(autoFold = false) },
                     onLaunchLuBanCycle = controller::startLuBanCycle,
                     onClose = { controller.setDrawerOpen(false) },
                 )
@@ -202,6 +204,14 @@ fun HomeStage() {
                         },
                         CustomAccessibilityAction("完成当前图谱") {
                             controller.seatGhostBlueprintCard()
+                            true
+                        },
+                        CustomAccessibilityAction("加载三卡精简首屏") {
+                            controller.loadLeanShowcase(autoFold = false)
+                            true
+                        },
+                        CustomAccessibilityAction("切换八卡实时DAG") {
+                            controller.toggleLeanOrEightCardPreset()
                             true
                         },
                         CustomAccessibilityAction("加载鲁班锁演示") {

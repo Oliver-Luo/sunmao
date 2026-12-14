@@ -79,10 +79,32 @@ object ApprenticeBlueprints {
         BlueprintEdgeSpec("lb_blend", "lb_poster", 0),
     )
 
+    const val TEMPLATE_LEAN_SHOWCASE_ID: String = "template_lean_showcase"
     const val TEMPLATE_BUDGET_ID: String = "template_budget"
     const val TEMPLATE_POMODORO_ID: String = "template_pomodoro"
 
+    val leanShowcaseCards: List<BlueprintCardSpec> = listOf(
+        BlueprintCardSpec("ls_clock", CardCatalog.SRC_CLOCK, -0.36f, 0.04f, initialParam = 0.0),
+        BlueprintCardSpec("ls_noise", CardCatalog.XF_NOISE, 0.00f, 0.04f, initialParam = 0.0),
+        BlueprintCardSpec("ls_kaleido", CardCatalog.XF_KALEIDO, 0.36f, 0.04f, initialParam = 0.0),
+        BlueprintCardSpec("ls_poster", CardCatalog.SINK_POSTER, 0.84f, 0.04f),
+    )
+
+    val leanShowcaseEdges: List<BlueprintEdgeSpec> = listOf(
+        BlueprintEdgeSpec("ls_clock", "ls_noise", 0),
+        BlueprintEdgeSpec("ls_noise", "ls_kaleido", 0),
+        BlueprintEdgeSpec("ls_kaleido", "ls_poster", 0),
+    )
+
     val livingRoomTemplates: List<LivingRoomTemplate> = listOf(
+        // 0. 三卡榫卯精简首屏 (Lean Default Showcase): Clock -> Noise -> Kaleidoscope -> Live Wall Poster
+        LivingRoomTemplate(
+            id = TEMPLATE_LEAN_SHOWCASE_ID,
+            titleZh = "三卡精简首屏",
+            subtitleZh = "时钟圆榫 → 噪点图菱榫 → 万花筒 → 实时空间壁画",
+            cards = leanShowcaseCards,
+            edges = leanShowcaseEdges,
+        ),
         // 1. 个人预算仪 (Budget Station): Editable 5-Row Expense Table -> Filter / Sum -> Desk Gauge + Thermal Receipt + Chime
         LivingRoomTemplate(
             id = TEMPLATE_BUDGET_ID,

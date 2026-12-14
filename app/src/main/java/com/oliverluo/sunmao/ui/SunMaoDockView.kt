@@ -57,6 +57,7 @@ private val DockWoodRim = Brush.horizontalGradient(
 fun SunMaoDockView(
     state: DockUiState,
     onToggleDrawer: () -> Unit,
+    onTogglePreset: () -> Unit,
     onNextBlueprint: () -> Unit,
     onToggleLuBanLock: () -> Unit,
     onSaveCompoundBlock: () -> Unit,
@@ -139,12 +140,12 @@ fun SunMaoDockView(
                     containerColor = Color(0xFF352820).copy(alpha = 0.90f),
                     contentColor = SpatialGlassPalette.TextPrimary,
                 )
-                val dockButtonPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                val dockButtonPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp)
                 val dockChipSize = ChipsDefaults.chipSize(48.dp)
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ToggleableChip(
@@ -167,6 +168,56 @@ fun SunMaoDockView(
                             .semantics { contentDescription = "工具箱" },
                     )
 
+                    val presetLabel = if (state.isEightCardDagActive) "三卡首屏" else "八卡DAG"
+                    Button(
+                        onClick = onTogglePreset,
+                        size = ButtonDefaults.Regular,
+                        colors = dockButtonColors,
+                        contentPadding = dockButtonPadding,
+                        modifier = Modifier
+                            .height(48.dp)
+                            .border(
+                                width = 1.dp,
+                                color = if (state.isEightCardDagActive) {
+                                    SpatialGlassPalette.BlueGlow.copy(alpha = 0.58f)
+                                } else {
+                                    SpatialGlassPalette.PurpleGlow.copy(alpha = 0.58f)
+                                },
+                                shape = RoundedCornerShape(999.dp),
+                            )
+                            .semantics { contentDescription = presetLabel },
+                    ) {
+                        Text(
+                            text = presetLabel,
+                            style = PicoTheme.typography.labelLarge.copy(
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            maxLines = 1,
+                        )
+                    }
+
+                    val lockLabel = if (state.isLuBanCollapsed) "拆开鲁班锁" else "折叠鲁班锁"
+                    Button(
+                        onClick = onToggleLuBanLock,
+                        size = ButtonDefaults.Regular,
+                        colors = dockButtonColors,
+                        contentPadding = dockButtonPadding,
+                        modifier = Modifier
+                            .height(48.dp)
+                            .border(1.dp, SpatialGlassPalette.GoldTenon.copy(alpha = 0.62f), RoundedCornerShape(999.dp))
+                            .semantics { contentDescription = lockLabel },
+                    ) {
+                        Text(
+                            text = lockLabel,
+                            style = PicoTheme.typography.labelLarge.copy(
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            maxLines = 1,
+                        )
+                    }
+
                     Button(
                         onClick = onNextBlueprint,
                         size = ButtonDefaults.Regular,
@@ -179,27 +230,6 @@ fun SunMaoDockView(
                     ) {
                         Text(
                             text = "图谱 ${state.activeBlueprintIndex}/${ApprenticeBlueprints.blueprints.size}",
-                            style = PicoTheme.typography.labelLarge.copy(
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                            maxLines = 1,
-                        )
-                    }
-
-                    val lockLabel = if (state.isLuBanCollapsed) "拆开鲁班锁" else "鲁班锁"
-                    Button(
-                        onClick = onToggleLuBanLock,
-                        size = ButtonDefaults.Regular,
-                        colors = dockButtonColors,
-                        contentPadding = dockButtonPadding,
-                        modifier = Modifier
-                            .height(48.dp)
-                            .border(1.dp, SpatialGlassPalette.BrushedBrassMain.copy(alpha = 0.36f), RoundedCornerShape(999.dp))
-                            .semantics { contentDescription = lockLabel },
-                    ) {
-                        Text(
-                            text = lockLabel,
                             style = PicoTheme.typography.labelLarge.copy(
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -290,7 +320,7 @@ fun SunMaoDockView(
                             .semantics { contentDescription = "导出成果" },
                     ) {
                         Text(
-                            text = "导出成果",
+                            text = "导出",
                             style = PicoTheme.typography.labelLarge.copy(
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.SemiBold,

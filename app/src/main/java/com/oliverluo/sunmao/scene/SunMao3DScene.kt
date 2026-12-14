@@ -58,6 +58,8 @@ internal const val OPEN_WIRE_SEGMENTS: Int = 6
 private const val CONDUIT_BASE_THICKNESS_M: Float = 0.005f
 private const val LUBAN_ARC_SEGMENTS: Int = 10
 private const val LUBAN_ARC_PULSES: Int = 3
+private const val OPEN_POSTER_ARC_SEGMENTS: Int = 6
+private const val OPEN_POSTER_ARC_PULSES: Int = 2
 private const val MAX_EDGE_PULSES: Int = 32
 
 /**
@@ -1069,8 +1071,10 @@ class SunMao3DScene(
 
         // 3. Position Pooled 3D Bézier Open-DAG Wires & Causal Pulse Beads
         //    - Adjacent same-row joints (seam <= 35mm): pure physical mortise-tenon seating (0 conduits, 0 blobs!)
+        //      plus 1 vivid glowing causal bead gliding cleanly across the tenon seam on real evaluation waves
         //    - Short cross-row jumps (<= 180mm): clean 3-segment arc
         //    - Long / dual-input spans: full 6-segment card-clearing Bézier arc
+        //    - Open-workbench Wall Poster feed: clean 6-segment royal-amethyst arc + causal bead into live Poster
         //    - During fold transition: unified live world positions + taper/hide above foldT=0.25..0.65 (zero dangling lines!)
         val cPool = conduitPool ?: return
         val bPool = pulseBeadPool ?: return
@@ -1081,6 +1085,8 @@ class SunMao3DScene(
         val edgeCount = minOf(edges.size, MAX_EDGE_PULSES)
         var plannedConduits = 0
         var plannedBeads = 0
+        var openPosterSourceSlot = -1
+        var openPosterFoldFade = 0f
 
         for (idx in 0 until edgeCount) {
             edgeSegPlan[idx] = 0
@@ -1089,7 +1095,26 @@ class SunMao3DScene(
 
             val edge = edges[idx]
             val fs = cardIdToSlot[edge.fromId] ?: continue
-            val ts = cardIdToSlot[edge.toId] ?: continue
+            val ts = cardIdToSlot[edge.toId]
+            if (ts == null) {
+                // Wall-widget-only sink (SINK_POSTER) fed directly by a visible board card while unfolded
+                if (!showCurvedArc &&
+                    wallPosterWorldPos != null &&
+                    openPosterSourceSlot < 0 &&
+                    edge.portType == PortType.IMAGE &&
+                    !hiddenSlotMask[fs]
+                ) {
+                    val fT = slotFoldLocalT[fs]
+                    if (fT < 0.65f) {
+                        val fFade = if (fT > 0.25f) ((1f - (fT - 0.25f) / 0.40f).coerceIn(0f, 1f)) else 1f
+                        if (fFade > 0.05f) {
+                            openPosterSourceSlot = fs
+                            openPosterFoldFade = fFade
+                        }
+                    }
+                }
+                continue
+            }
             if (hiddenSlotMask[fs] || hiddenSlotMask[ts]) continue
 
             val maxFoldT = maxOf(slotFoldLocalT[fs], slotFoldLocalT[ts])
@@ -1119,13 +1144,11 @@ class SunMao3DScene(
             val seamDz = toCenter.z - fromCenter.z
 
             val segCount = classifyWireSegments(seamDx, seamDy, seamDz)
-            if (segCount <= 0) continue
-
             edgeSegPlan[idx] = segCount
             edgeFoldFade[idx] = foldFade
             plannedConduits += segCount
 
-            // Match an active real-evaluation causal pulse (suppress bead once folding past 0.35)
+            // Match an active real-evaluation causal pulse (including adjacent physical mortise-tenon seams!)
             if (maxFoldT <= 0.35f) {
                 for (k in 0 until MAX_EDGE_PULSES) {
                     if (edgePulseActive[k] &&
@@ -1142,10 +1165,19 @@ class SunMao3DScene(
             }
         }
 
-        val desiredConduits = (plannedConduits + if (showCurvedArc) LUBAN_ARC_SEGMENTS else 0)
-            .coerceAtMost(CONDUIT_POOL_CAPACITY)
-        val desiredBeads = (plannedBeads + if (heroHasActiveStream) LUBAN_ARC_PULSES else 0)
-            .coerceAtMost(PULSE_BEAD_POOL_CAPACITY)
+        val showOpenPosterArc = openPosterSourceSlot >= 0 && openPosterFoldFade > 0.05f && wallPosterWorldPos != null
+        val openPosterHasStream = showOpenPosterArc && (heroArcWaveActive || (elapsedTime - lastHeroImageUpdateSec) < 2.2f)
+
+        val desiredConduits = (
+            plannedConduits +
+                (if (showCurvedArc) LUBAN_ARC_SEGMENTS else 0) +
+                (if (showOpenPosterArc) OPEN_POSTER_ARC_SEGMENTS else 0)
+            ).coerceAtMost(CONDUIT_POOL_CAPACITY)
+        val desiredBeads = (
+            plannedBeads +
+                (if (heroHasActiveStream) LUBAN_ARC_PULSES else 0) +
+                (if (openPosterHasStream) OPEN_POSTER_ARC_PULSES else 0)
+            ).coerceAtMost(PULSE_BEAD_POOL_CAPACITY)
 
         while (activeConduits.size > desiredConduits) {
             cPool.release(activeConduits.removeAt(activeConduits.lastIndex))
@@ -1182,8 +1214,10 @@ class SunMao3DScene(
         var beadCursor = 0
         for (idx in 0 until edgeCount) {
             val segCount = edgeSegPlan[idx]
-            if (segCount <= 0) continue
-            if (conduitCursor + segCount > activeConduits.size) break
+            val pulseSlot = edgeMatchedPulse[idx]
+            val hasPulse = pulseSlot >= 0
+            if (segCount <= 0 && !hasPulse) continue
+            if (segCount > 0 && conduitCursor + segCount > activeConduits.size) continue
 
             val edge = edges[idx]
             val fs = cardIdToSlot[edge.fromId] ?: continue
@@ -1201,6 +1235,29 @@ class SunMao3DScene(
 
             val fromCenter = resolveCardWorldCenter(fs, fromHandle, slotExtraY, slotExtraZ, slotHasWorldOverride, slotWorldX, slotWorldY, slotWorldZ)
             val toCenter = resolveCardWorldCenter(ts, toHandle, slotExtraY, slotExtraZ, slotHasWorldOverride, slotWorldX, slotWorldY, slotWorldZ)
+            val fade = edgeFoldFade[idx]
+
+            if (segCount <= 0) {
+                // Physical adjacent mortise-tenon seam (0 conduits): glide 1 vivid glowing causal bead across the tenon!
+                if (hasPulse && beadCursor < activePulseBeads.size) {
+                    val bead = activePulseBeads[beadCursor++]
+                    val t = edgePulseProgress[pulseSlot].coerceIn(0f, 1f)
+                    val startX = fromCenter.x + halfW * fromScale - 0.022f * fromScale
+                    val endX = toCenter.x - halfW * toScale + 0.022f * toScale
+                    val bx = startX + (endX - startX) * t
+                    val by = fromCenter.y + (toCenter.y + inputYOffset - fromCenter.y) * t
+                    val bz = maxOf(fromCenter.z, toCenter.z) + 0.024f + 0.010f * sin(t * PI).toFloat()
+                    val bs = (0.86f + 0.42f * sin(t * PI).toFloat()) * fade
+                    val brightMat = activeTypeMaterials[edge.portType] ?: activeTypeMaterials.getValue(PortType.NUMBER)
+                    bead.enabled = true
+                    bead.components.get<ModelComponent>()?.materials?.set(0, brightMat)
+                    bead.components.get<TransformComponent>()?.apply {
+                        position = Vector3(bx, by, bz)
+                        scaleVector = Vector3(bs, bs, bs)
+                    }
+                }
+                continue
+            }
 
             val portOffset = 0.012f * minOf(fromScale, toScale)
             val p0 = Vector3(
@@ -1224,14 +1281,11 @@ class SunMao3DScene(
                 rig = rig,
             )
 
-            val pulseSlot = edgeMatchedPulse[idx]
-            val hasPulse = pulseSlot >= 0
             val conduitMat = if (hasPulse) {
                 activeTypeMaterials[edge.portType] ?: activeTypeMaterials.getValue(PortType.NUMBER)
             } else {
                 idleTypeMaterials[edge.portType] ?: idleTypeMaterials.getValue(PortType.NUMBER)
             }
-            val fade = edgeFoldFade[idx]
 
             var prev = p0
             for (seg in 1..segCount) {
@@ -1255,6 +1309,79 @@ class SunMao3DScene(
                 bead.components.get<TransformComponent>()?.apply {
                     position = Vector3(bp.x, bp.y, bp.z + 0.004f)
                     scaleVector = Vector3(bs, bs, bs)
+                }
+            }
+        }
+
+        // Open-workbench royal-amethyst causal arc from the feeding IMAGE card directly into the floating Wall Poster
+        if (showOpenPosterArc) {
+            val fromHandle = rig.get(slotId(openPosterSourceSlot))
+            val targetWall = requireNotNull(wallPosterWorldPos)
+            if (fromHandle != null) {
+                val fromScale = slotScales.getOrElse(openPosterSourceSlot) { 1f }
+                val fromCenter = resolveCardWorldCenter(
+                    openPosterSourceSlot,
+                    fromHandle,
+                    slotExtraY,
+                    slotExtraZ,
+                    slotHasWorldOverride,
+                    slotWorldX,
+                    slotWorldY,
+                    slotWorldZ,
+                )
+                val arcStart = Vector3(
+                    fromCenter.x + halfW * fromScale + 0.018f * fromScale,
+                    fromCenter.y,
+                    fromCenter.z + 0.012f,
+                )
+                val enterFromBottom = arcStart.x >= targetWall.x - 0.18f
+                val arcEnd = Vector3(
+                    if (enterFromBottom) targetWall.x - 0.10f else targetWall.x - 0.22f,
+                    if (enterFromBottom) targetWall.y - 0.19f else targetWall.y - 0.06f,
+                    targetWall.z + 0.02f,
+                )
+                val arcCtrl = Vector3(
+                    (arcStart.x + arcEnd.x) * 0.5f + 0.05f,
+                    (arcStart.y + arcEnd.y) * 0.5f + 0.05f,
+                    (arcStart.z + arcEnd.z) * 0.5f + 0.06f,
+                )
+                val arcMat = heroArcConduitMat ?: idleTypeMaterials.getValue(PortType.IMAGE)
+                val leadMat = heroLeadBeadMat ?: activeTypeMaterials.getValue(PortType.IMAGE)
+                val trailMat = heroTrailBeadMat ?: activeTypeMaterials.getValue(PortType.IMAGE)
+
+                var prev = arcStart
+                for (seg in 1..OPEN_POSTER_ARC_SEGMENTS) {
+                    if (conduitCursor >= activeConduits.size) break
+                    val u = seg.toFloat() / OPEN_POSTER_ARC_SEGMENTS.toFloat()
+                    val next = evalQuadBezier(arcStart, arcCtrl, arcEnd, u)
+                    val segEntity = activeConduits[conduitCursor++]
+                    segEntity.components.get<ModelComponent>()?.materials?.set(0, arcMat)
+                    val thick = (0.0038f + 0.0012f * sin(u * PI).toFloat()) * openPosterFoldFade
+                    orientBeam(segEntity, prev, next, thickness = thick)
+                    prev = next
+                }
+
+                if (openPosterHasStream) {
+                    val leadU = if (heroArcWaveActive) heroArcWaveProgress else arcPhase
+                    for (p in 0 until OPEN_POSTER_ARC_PULSES) {
+                        if (beadCursor >= activePulseBeads.size) break
+                        val bead = activePulseBeads[beadCursor++]
+                        val rawU = leadU - p * 0.085f
+                        if (heroArcWaveActive && (rawU < 0f || rawU > 1f)) {
+                            bead.enabled = false
+                            continue
+                        }
+                        val u = ((rawU % 1f) + 1f) % 1f
+                        val pt = evalQuadBezier(arcStart, arcCtrl, arcEnd, u)
+                        val envelope = 0.78f + 0.44f * sin(u * PI).toFloat()
+                        val bs = envelope * (if (p == 0) 1.08f else 0.72f) * openPosterFoldFade
+                        bead.enabled = true
+                        bead.components.get<ModelComponent>()?.materials?.set(0, if (p == 0) leadMat else trailMat)
+                        bead.components.get<TransformComponent>()?.apply {
+                            position = Vector3(pt.x, pt.y, pt.z + 0.004f)
+                            scaleVector = Vector3(bs, bs, bs)
+                        }
+                    }
                 }
             }
         }

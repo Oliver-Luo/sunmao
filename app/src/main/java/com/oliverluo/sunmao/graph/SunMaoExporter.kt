@@ -87,6 +87,8 @@ object SunMaoExporter {
         if (!explicitTemplateId.isNullOrBlank()) return explicitTemplateId
         val ids = graph.nodes.keys
         return when {
+            "ls_clock" in ids && ("ls_noise" in ids || "ls_kaleido" in ids) ->
+                ApprenticeBlueprints.TEMPLATE_LEAN_SHOWCASE_ID
             "bt_table" in ids && ("bt_filter" in ids || "bt_sum" in ids || "bt_receipt" in ids) ->
                 ApprenticeBlueprints.TEMPLATE_BUDGET_ID
             "pm_timer" in ids && ("pm_clock" in ids || "pm_poster" in ids) ->

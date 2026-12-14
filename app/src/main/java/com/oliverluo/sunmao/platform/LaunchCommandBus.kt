@@ -8,15 +8,17 @@ import com.oliverluo.sunmao.graph.ApprenticeBlueprints
  * delivery so roadshow demos, specific blueprints, and QA flags work deterministically.
  *
  * Supported ADB extras:
- *   --es roadshow luban             Launch directly into the 8-card Lu Ban Lock live showcase
+ *   --es roadshow lean              Launch directly into the lean 3-card live joinery default showcase
+ *   --es roadshow lean_folded       Launch the 3-card lean showcase and immediately fold into the 6-bar Lu Ban Lock
+ *   --es roadshow luban             Launch directly into the 8-card Lu Ban Lock live DAG showcase
  *   --es roadshow luban_folded      Launch and immediately fold the 8-card DAG onto the walnut plinth
  *   --es roadshow luban_cycle       Launch the continuous <=20s hero loop (8 cards -> lock -> beam -> unfold)
  *   --es roadshow template_budget   Launch the 1-tap Budget Station living-room template
  *   --es roadshow template_pomodoro Launch the 1-tap Pomodoro Ambience living-room template
  *   --es blueprint 1..N             Open a specific Apprentice Blueprint (also accepts --ei blueprint)
  *   --ez unlock_all true            Unlock all cards in the Tool-Chest Drawer
- *   --ez clear_save true            Wipe persisted workbench state before launch
- *   --es demo drawer|repel|fold|save_compound  Optional deterministic showcase state on startup
+ *   --ez clear_save true            Wipe persisted workbench state before launch (defaults to 3-card lean showcase)
+ *   --es demo drawer|repel|fold|unfold|save_compound|cycle|pulse  Deterministic showcase trigger on startup
  *   --es sunmao_cmd export          Export current workshop as Markdown + JSON into app exports/
  */
 data class LaunchCommand(

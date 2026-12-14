@@ -385,4 +385,46 @@ class SunMaoV3ChampionshipTest {
         assertTrue("Organic noise must have no 8x8 mosaic seam discontinuity (ratio=${"%.2f".format(seamRatio)})", seamRatio < 1.35)
         assertTrue("Organic jade/gold marble must have rich color warmth (not flat grey)", rMinusBSum / (64 * 63) > 8.0)
     }
+
+    // ---- Test 6: Lean 3-card default showcase and full 8-card real-time DAG coexist cleanly ----
+
+    @Test
+    fun leanDefaultShowcaseAndEightCardRoadshowCoexistCleanly() {
+        val lean = ApprenticeBlueprints.templateById(ApprenticeBlueprints.TEMPLATE_LEAN_SHOWCASE_ID)
+        assertNotNull("Lean 3-card default showcase must exist", lean)
+        assertEquals(3, lean!!.cards.count { it.definitionId != CardCatalog.SINK_POSTER })
+        assertEquals(8, ApprenticeBlueprints.luBanRoadshowCards.count { it.definitionId != CardCatalog.SINK_POSTER })
+
+        val g = DataflowGraph()
+        // 1. Load lean 3-card default showcase & verify exporter resolution
+        for (c in lean.cards) {
+            g.addCard(CardCatalog.byId(c.definitionId)!!, c.instanceId, c.initialParam, c.secondaryParam)
+        }
+        for (e in lean.edges) {
+            assertTrue(g.connect(e.fromId, e.toId, e.toInputSlot) is ConnectionResult.Connected)
+        }
+        assertEquals(
+            ApprenticeBlueprints.TEMPLATE_LEAN_SHOWCASE_ID,
+            com.oliverluo.sunmao.graph.SunMaoExporter.resolveActiveTemplateId(g),
+        )
+        val leanCandidates = g.findLuBanCandidateNodes()
+        assertEquals(3, leanCandidates.size)
+        assertTrue(g.collapseToLuBanLock(leanCandidates, name = "三卡鲁班锁"))
+        assertEquals(3, g.expandLuBanLock().size)
+
+        // 2. Switch cleanly to full 8-card real-time DAG preset & verify all 8 board cards + Wall Poster remain intact
+        g.clear()
+        for (c in ApprenticeBlueprints.luBanRoadshowCards) {
+            g.addCard(CardCatalog.byId(c.definitionId)!!, c.instanceId, c.initialParam, c.secondaryParam)
+        }
+        for (e in ApprenticeBlueprints.luBanRoadshowEdges) {
+            assertTrue(g.connect(e.fromId, e.toId, e.toInputSlot) is ConnectionResult.Connected)
+        }
+        assertEquals(9, g.nodes.size)
+        assertEquals(8, g.edges.size)
+        val fullCandidates = g.findLuBanCandidateNodes()
+        assertEquals(8, fullCandidates.size)
+        assertTrue(g.collapseToLuBanLock(fullCandidates, name = "八卡鲁班锁"))
+        assertEquals(8, g.expandLuBanLock().size)
+    }
 }

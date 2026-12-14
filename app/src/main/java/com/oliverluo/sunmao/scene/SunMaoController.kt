@@ -126,15 +126,16 @@ data class WoodChimeWidgetUiState(
 
 data class DockUiState(
     val activeBlueprintIndex: Int = 1,
-    val activeBlueprintTitle: String = "图谱01 · 旋钮定表",
+    val activeBlueprintTitle: String = "三卡精简首屏",
     val completedCount: Int = 0,
     val drawerOpen: Boolean = false,
     val unlockAllMode: Boolean = false,
+    val isEightCardDagActive: Boolean = false,
     val isLuBanCollapsed: Boolean = false,
     val isLuBanCycleRunning: Boolean = false,
     val activeCardCount: Int = 0,
     val activeEdgeCount: Int = 0,
-    val statusZh: String = "点一下幽灵框，或从工具箱轻点卡片自动入座",
+    val statusZh: String = "三卡榫卯已接通 · 轻点卡面换纹样，或点「折叠鲁班锁」收榫",
     val evalMs: Double = 0.0,
 )
 
@@ -367,7 +368,7 @@ class SunMaoController {
             if (restored != null && restored.nodes.isNotEmpty()) {
                 restorePersistedWorkbench(restored)
             } else {
-                loadBlueprint(1, persist = true)
+                loadLeanShowcase(autoFold = false)
             }
         }
     }
@@ -401,6 +402,10 @@ class SunMaoController {
         val hasSceneNavigation = cmd.roadshow != null || cmd.blueprintIndex != null || cmd.clearSave
         if (hasSceneNavigation || graph.nodes.isEmpty()) {
             when {
+                cmd.roadshow == "lean" || cmd.roadshow == ApprenticeBlueprints.TEMPLATE_LEAN_SHOWCASE_ID ->
+                    loadLeanShowcase(autoFold = false)
+                cmd.roadshow == "lean_folded" ->
+                    loadLeanShowcase(autoFold = true)
                 cmd.roadshow == "luban" -> loadLuBanRoadshow(autoFold = false)
                 cmd.roadshow == "luban_folded" -> loadLuBanRoadshow(autoFold = true)
                 cmd.roadshow == "luban_cycle" -> startLuBanCycle()
@@ -414,7 +419,7 @@ class SunMaoController {
                     if (restored != null && restored.nodes.isNotEmpty()) {
                         restorePersistedWorkbench(restored)
                     } else {
-                        loadBlueprint(1, persist = true)
+                        loadLeanShowcase(autoFold = false)
                     }
                 }
             }
@@ -431,6 +436,7 @@ class SunMaoController {
                 saveCurrentLuBanAsCompoundBlock()
             }
             "cycle" -> startLuBanCycle()
+            "pulse" -> triggerCausalPulseDemo()
         }
         when (cmd.sunmaoCmd) {
             "export" -> exportWorkshop()
@@ -461,6 +467,8 @@ class SunMaoController {
         savedCardPoses.clear()
         SunMaoStateCodec.restoreIntoGraph(state, graph)
         activeTemplateId = SunMaoExporter.resolveActiveTemplateId(graph, explicitTemplateId = null)
+        freeWorkbenchMode = activeTemplateId != null ||
+            (graph.nodes.containsKey("lb_clock") && graph.nodes.containsKey("lb_blend"))
         for ((id, savedPose) in state.cardPoses) {
             savedCardPoses[id] = PanelPose2D(savedPose.x, savedPose.y, savedPose.layer, savedPose.rollDeg)
         }
@@ -628,6 +636,100 @@ class SunMaoController {
     }
 
     /**
+     * Default lean first-screen live joinery showcase:
+     * 3 crisp walnut+brass cards in a centered row (Clock -> Noise -> Kaleidoscope) with
+     * unmistakable 3D mortise-and-tenon joinery (Cyan Round + Amethyst Diamond) and live causal
+     * beads flowing into the floating Wall Poster — ready for one-tap Lu Ban Lock folding!
+     */
+    fun loadLeanShowcase(autoFold: Boolean = false) {
+        stopLuBanCycle(silent = true)
+        activeTemplateId = ApprenticeBlueprints.TEMPLATE_LEAN_SHOWCASE_ID
+        freeWorkbenchMode = true
+        unlockAllMode = true
+        unlockedCardIds.addAll(CardCatalog.allDefinitions.map { it.id })
+        resetLuBanVisualsImmediate()
+        clearSlotMappings()
+        savedCardPoses.clear()
+        repelledSlots.clear()
+        setDrawerOpen(false)
+        ghostEntity?.enabled = false
+        ghostState.value = GhostBlueprintUiState(visible = false)
+
+        graph.clear()
+
+        isInternalPoseUpdate = true
+        try {
+            for (spec in ApprenticeBlueprints.leanShowcaseCards) {
+                val def = CardCatalog.byId(spec.definitionId) ?: continue
+                val node = graph.addCard(
+                    definition = def,
+                    instanceId = spec.instanceId,
+                    initialParam = spec.initialParam,
+                    secondaryParam = spec.secondaryParam,
+                )
+                savedCardPoses[node.instanceId] = PanelPose2D(spec.boardX, spec.boardY, 0, 0f)
+                if (!isWallWidgetOnlyNode(def.id)) {
+                    val slotIdx = allocateSlot(node.instanceId) ?: break
+                    hiddenSlotMask[slotIdx] = false
+                    currentScale[slotIdx] = 1f
+                }
+            }
+            rebuildRigRegistrations()
+            for (edge in ApprenticeBlueprints.leanShowcaseEdges) {
+                graph.connect(edge.fromId, edge.toId, edge.toInputSlot)
+            }
+            val evalMs = graph.evaluateIncremental()
+            dispatchCausalWave(graph.lastEvaluatedNodeIds)
+            refreshAllUi(statusZh = "三卡榫卯已接通 · 轻点卡面换纹样，或点「折叠鲁班锁」收榫 (${formatMs(evalMs)})")
+            audio.playMortiseSnap(PortType.IMAGE)
+
+            SpatialProbe.emit(
+                app = "sunmao",
+                event = "LEAN_SHOWCASE_LOADED",
+                fields = mapOf(
+                    "cards" to graph.nodes.size,
+                    "visibleBoardCards" to cardIdToSlot.size,
+                    "edges" to graph.edges.size,
+                    "autoFold" to autoFold,
+                    "evalMs" to round2(evalMs),
+                ),
+            )
+            persistWorkbenchState()
+        } finally {
+            isInternalPoseUpdate = false
+        }
+
+        if (autoFold) {
+            toggleLuBanLock()
+        }
+    }
+
+    /** Immediate one-tap Dock switcher between the lean 3-card default showcase and the full 8-card live DAG. */
+    fun toggleLeanOrEightCardPreset() {
+        if (freeWorkbenchMode && activeTemplateId == null) {
+            loadLeanShowcase(autoFold = false)
+        } else {
+            loadLuBanRoadshow(autoFold = false)
+        }
+    }
+
+    /** Deterministic probe trigger firing a fresh causal wave pulse across the active graph. */
+    fun triggerCausalPulseDemo() {
+        val evalMs = graph.evaluateIncremental(null)
+        dispatchCausalWave(graph.lastEvaluatedNodeIds)
+        refreshAffectedUi(graph.lastEvaluatedNodeIds, statusZh = "因果数据光波已触发 (${formatMs(evalMs)})")
+        SpatialProbe.emit(
+            app = "sunmao",
+            event = "CAUSAL_PULSE_TRIGGERED",
+            fields = mapOf(
+                "nodes" to graph.lastEvaluatedNodeIds.size,
+                "edges" to graph.edges.size,
+                "evalMs" to round2(evalMs),
+            ),
+        )
+    }
+
+    /**
      * Loads the rehearsed Signature Moment: an 8-card live branching + merging DAG
      * (Clock + Dial -> dual Noise -> Kaleidoscope -> 2-in Image Blend + Wood Chime)
      * feeding a lasting Wall Poster widget offset cleanly on the living-room wall.
@@ -671,7 +773,7 @@ class SunMaoController {
             }
             val evalMs = graph.evaluateIncremental()
             dispatchCausalWave(graph.lastEvaluatedNodeIds)
-            refreshAllUi(statusZh = "八卡实时有向无环图已就绪 · 轻点「鲁班锁」折叠 (${formatMs(evalMs)})")
+            refreshAllUi(statusZh = "八卡实时有向无环图已就绪 · 轻点「折叠鲁班锁」收榫 (${formatMs(evalMs)})")
             audio.playMortiseSnap(PortType.IMAGE)
 
             SpatialProbe.emit(
@@ -700,6 +802,10 @@ class SunMaoController {
      * - template_pomodoro: Pomodoro Ambience (Pomodoro + Clock -> Mood-shifting Wall Poster + Chime)
      */
     fun loadLivingRoomTemplate(templateId: String) {
+        if (templateId == ApprenticeBlueprints.TEMPLATE_LEAN_SHOWCASE_ID) {
+            loadLeanShowcase(autoFold = false)
+            return
+        }
         val template = ApprenticeBlueprints.templateById(templateId) ?: return
         stopLuBanCycle(silent = true)
         activeTemplateId = template.id
@@ -739,6 +845,7 @@ class SunMaoController {
                 graph.connect(edge.fromId, edge.toId, edge.toInputSlot)
             }
             val evalMs = graph.evaluateIncremental()
+            dispatchCausalWave(graph.lastEvaluatedNodeIds)
             val sparkWorld = board.boardToWorld(0f, 0.12f, layer = 0, extraZ = 0.02f)
             scene3d.triggerSnapSparkBurst(Vector3(sparkWorld.x, sparkWorld.y, sparkWorld.z), PortType.TABLE)
             audio.playBlueprintUnlocked()
@@ -923,9 +1030,14 @@ class SunMaoController {
         if (candidates.size < 2) return
 
         snapshotCurrentRigPoses()
+        val lockName = when (candidates.size) {
+            3 -> "三卡鲁班锁"
+            8 -> "八卡鲁班锁"
+            else -> "${candidates.size}卡鲁班锁"
+        }
         val ok = graph.collapseToLuBanLock(
             memberNodeIds = candidates,
-            name = "八卡鲁班锁",
+            name = lockName,
             shelfX = LUBAN_PLINTH_WORLD_X,
             shelfY = LUBAN_HERO_WORLD_Y - board.centerY,
         )
@@ -1754,7 +1866,12 @@ class SunMaoController {
                 scaleVector = Vector3(1f, 1f, 1f)
             }
             val memberCount = lock?.memberNodeIds?.size ?: luBanMemberIds.size.takeIf { it > 0 } ?: 8
-            val countZh = if (memberCount == 8) "八" else memberCount.toString()
+            val countZh = when (memberCount) {
+                3 -> "三"
+                6 -> "六"
+                8 -> "八"
+                else -> memberCount.toString()
+            }
             val (title, sub, active) = when {
                 lock?.isCollapsed == true && luBanFoldProgress > 0.7f ->
                     Triple("${countZh}卡运转中", "实时驱动壁画", true)
@@ -1930,6 +2047,7 @@ class SunMaoController {
             completedCount = completedBlueprints.size,
             drawerOpen = drawerOpen,
             unlockAllMode = unlockAllMode,
+            isEightCardDagActive = freeWorkbenchMode && activeTemplateId == null,
             isLuBanCollapsed = luBanFoldTarget > 0.5f || graph.luBanLock?.isCollapsed == true,
             isLuBanCycleRunning = luBanCycleActive,
             activeCardCount = graph.nodes.size,

@@ -430,6 +430,16 @@ class SunMaoHardeningTest {
                     clr > 0.015f,
                 )
             }
+            for (card in ApprenticeBlueprints.leanShowcaseCards.filter { it.definitionId != CardCatalog.SINK_POSTER }) {
+                val cardRect = projectRectFromEye(
+                    card.boardX, 1.50f + card.boardY, -1.20f, CARD_WIDTH_M, CARD_HEIGHT_M, 0f, 0f, eyeY, 0f,
+                )
+                val clr = rectClearance(plaqueNominal, cardRect)
+                assertTrue(
+                    "Plinth nameplate overlaps lean default card ${card.instanceId} at eyeY=$eyeY (clearance=$clr)",
+                    clr > 0.015f,
+                )
+            }
         }
         assertTrue("Nominal clearance across 6 eye heights must exceed 0.030 (got $minNominalClearance)", minNominalClearance > 0.030f)
         assertTrue("Offset clearance across ±32mm X / ±50mm Z must exceed 0.015 (got $minOffsetClearance)", minOffsetClearance > 0.015f)
@@ -588,6 +598,59 @@ class SunMaoHardeningTest {
         assertTrue("Kaleido dark petal borders must reach deep shadow (minLum=$minLum < 45)", minLum < 45)
         assertTrue("Kaleido petal highlights must pop brightly (maxLum=$maxLum > 180)", maxLum > 180)
         assertTrue("Kaleido luminance contrast span must exceed 145 (got ${maxLum - minLum})", (maxLum - minLum) > 145)
+    }
+
+    @Test
+    fun leanDefaultThreeCardShowcaseHasAdjacentJoineryLiveFlowAndFoldsCleanly() {
+        val tmpl = ApprenticeBlueprints.templateById(ApprenticeBlueprints.TEMPLATE_LEAN_SHOWCASE_ID)
+        assertTrue("Lean default showcase template must be registered", tmpl != null)
+        val boardCards = tmpl!!.cards.filter { it.definitionId != CardCatalog.SINK_POSTER }
+        assertEquals("Lean default first screen must show exactly 3 board cards", 3, boardCards.size)
+        assertEquals("Lean default must include 1 live Wall Poster output", 4, tmpl.cards.size)
+        assertEquals(3, tmpl.edges.size)
+
+        // Verify both board seams sit at exact 30mm physical mortise-tenon spacing (0 conduit segments)
+        val byId = tmpl.cards.associateBy { it.instanceId }
+        val seam1Dx = (byId["ls_noise"]!!.boardX - CARD_WIDTH_M * 0.5f) - (byId["ls_clock"]!!.boardX + CARD_WIDTH_M * 0.5f)
+        val seam1Dy = byId["ls_noise"]!!.boardY - byId["ls_clock"]!!.boardY
+        val seam2Dx = (byId["ls_kaleido"]!!.boardX - CARD_WIDTH_M * 0.5f) - (byId["ls_noise"]!!.boardX + CARD_WIDTH_M * 0.5f)
+        val seam2Dy = byId["ls_kaleido"]!!.boardY - byId["ls_noise"]!!.boardY
+        assertEquals(0.030f, seam1Dx, 1e-4f)
+        assertEquals(0.030f, seam2Dx, 1e-4f)
+        assertEquals(0, SunMao3DScene.classifyWireSegments(seam1Dx, seam1Dy))
+        assertEquals(0, SunMao3DScene.classifyWireSegments(seam2Dx, seam2Dy))
+
+        val g = DataflowGraph()
+        for (c in tmpl.cards) {
+            g.addCard(CardCatalog.byId(c.definitionId)!!, c.instanceId, c.initialParam, c.secondaryParam)
+        }
+        for (e in tmpl.edges) {
+            assertTrue("Edge $e must connect legally", g.connect(e.fromId, e.toId, e.toInputSlot) is ConnectionResult.Connected)
+        }
+
+        // Live 2Hz clock progression propagates through both tenon types (NUMBER -> IMAGE -> Wall Poster)
+        val prePixels = (g.outputOf("ls_poster") as DataValue.ImageVal).pixels.copyOf()
+        val pulsed = g.advanceLiveTime(1.5)
+        assertEquals(listOf("ls_clock", "ls_noise", "ls_kaleido", "ls_poster"), pulsed)
+        val hops = g.computeHopDepths(pulsed)
+        assertEquals(0, hops["ls_clock"])
+        assertEquals(1, hops["ls_noise"])
+        assertEquals(2, hops["ls_kaleido"])
+        assertEquals(3, hops["ls_poster"])
+        val postPixels = (g.outputOf("ls_poster") as DataValue.ImageVal).pixels
+        assertTrue("Wall Poster must live-update on clock tick", !prePixels.contentEquals(postPixels))
+
+        // One-tap Lu Ban Lock folds the 3 board cards while Wall Poster stays live on the wall
+        val candidates = g.findLuBanCandidateNodes()
+        assertEquals(3, candidates.size)
+        assertTrue("Wall Poster must stay outside the 3-card Lu Ban Lock", "ls_poster" !in candidates)
+        assertTrue(g.collapseToLuBanLock(candidates, name = "三卡鲁班锁"))
+        val foldedPulsed = g.advanceLiveTime(1.5)
+        assertTrue("Wall Poster must continue updating while 3-card lock is collapsed", "ls_poster" in foldedPulsed)
+        val foldedPixels = (g.outputOf("ls_poster") as DataValue.ImageVal).pixels
+        assertTrue("Folded 3-card Lu Ban Lock must animate Wall Poster", !postPixels.contentEquals(foldedPixels))
+        val restored = g.expandLuBanLock()
+        assertEquals(candidates, restored)
     }
 
     private fun assertNoBoardCardOverlap(scope: String, specs: List<BlueprintCardSpec>) {
