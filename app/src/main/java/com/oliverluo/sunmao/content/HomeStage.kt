@@ -186,9 +186,14 @@ fun HomeStage() {
             attachments.entity(DOCK_ID)?.apply {
                 setName("SunMaoDock")
                 components.get<TransformComponent>()?.apply {
-                    position = Vector3(0f, 1.11f, -1.02f)
-                    eulerAngles = EulerAngles(-16f, 0f, 0f)
-                    scaleVector = Vector3(DOCK_SCALE, DOCK_SCALE, 1f)
+                    if (com.oliverluo.sunmao.platform.LaunchCommandBus.hideHudFlag) {
+                        position = Vector3(0f, -50f, 0f)
+                        scaleVector = Vector3(0.0001f, 0.0001f, 1f)
+                    } else {
+                        position = Vector3(0f, 1.11f, -1.02f)
+                        eulerAngles = EulerAngles(-16f, 0f, 0f)
+                        scaleVector = Vector3(DOCK_SCALE, DOCK_SCALE, 1f)
+                    }
                 }
                 components.set(AccessibilityComponent("榫卯控制坞", "工具箱、学徒图谱、鲁班锁与成果导出"))
                 root.addChild(this)

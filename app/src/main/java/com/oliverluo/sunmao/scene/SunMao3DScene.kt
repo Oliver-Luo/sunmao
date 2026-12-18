@@ -9,6 +9,7 @@ import com.oliverluo.sunmao.graph.PortType
 import com.pico.spatial.core.ecs.AccessibilityComponent
 import com.pico.spatial.core.ecs.BoundingBox
 import com.pico.spatial.core.ecs.Entity
+import com.pico.spatial.core.ecs.LoadType
 import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.ModelEntity
 import com.pico.spatial.core.ecs.TransformComponent
@@ -24,6 +25,7 @@ import com.pico.spatial.core.ecs.resource.RawMesh
 import com.pico.spatial.core.ecs.resource.RawMeshDescriptorBuilder
 import com.pico.spatial.core.ecs.resource.RawMeshStreamAttribute
 import com.pico.spatial.core.ecs.resource.RawMeshStreamLayout
+import com.pico.spatial.core.ecs.resource.TextureResource
 import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.EulerAngles
@@ -116,6 +118,7 @@ class SunMao3DScene(
     private val idleTypeMaterials = HashMap<PortType, UnlitMaterial>()
     private val ownedStaticMeshes = ArrayList<MeshResource>(4)
     private val ownedStaticMaterials = ArrayList<Material>(12)
+    private val ownedStaticTextures = ArrayList<TextureResource>(16)
     private var sparkGoldMat: UnlitMaterial? = null
     private var sparkAmberMat: UnlitMaterial? = null
     private var heroArcConduitMat: UnlitMaterial? = null
@@ -465,12 +468,14 @@ class SunMao3DScene(
             setEmissiveColor(Color4(0.022f, 0.011f, 0.005f, 1.0f))
             setRoughness(0.38f)
             setMetallic(0.04f)
+            applyAssetPbrTextures(this, "walnut")
         }
         val brushedBrassMat = PhysicallyBasedMaterial.create().apply {
             setBaseColor(Color4(0.88f, 0.68f, 0.26f, 1.0f))
             setEmissiveColor(Color4(0.12f, 0.085f, 0.025f, 1.0f))
             setRoughness(0.24f)
             setMetallic(0.90f)
+            applyAssetPbrTextures(this, "brass")
         }
         val ebonyDeckMat = PhysicallyBasedMaterial.create().apply {
             setBaseColor(Color4(0.045f, 0.040f, 0.038f, 1.0f))
@@ -482,18 +487,21 @@ class SunMao3DScene(
             setEmissiveColor(Color4(0.038f, 0.016f, 0.007f, 1.0f))
             setRoughness(0.37f)
             setMetallic(0.04f)
+            applyAssetPbrTextures(this, "rosewood")
         }
         val cedarMat = PhysicallyBasedMaterial.create().apply {
             setBaseColor(Color4(0.56f, 0.32f, 0.15f, 1.0f))
             setEmissiveColor(Color4(0.048f, 0.027f, 0.011f, 1.0f))
             setRoughness(0.39f)
             setMetallic(0.03f)
+            applyAssetPbrTextures(this, "hinoki")
         }
         val pearwoodMat = PhysicallyBasedMaterial.create().apply {
             setBaseColor(Color4(0.23f, 0.115f, 0.185f, 1.0f))
             setEmissiveColor(Color4(0.030f, 0.016f, 0.028f, 1.0f))
             setRoughness(0.36f)
             setMetallic(0.04f)
+            applyAssetPbrTextures(this, "pearwood")
         }
         val heartMat = UnlitMaterial.create().apply {
             setBaseColor(Color4(0.82f, 0.70f, 1.0f, 1.0f))
@@ -1577,6 +1585,33 @@ class SunMao3DScene(
         }
     }
 
+    private fun applyAssetPbrTextures(mat: PhysicallyBasedMaterial, prefix: String) {
+        val loadedBase = runCatching {
+            TextureResource.load("pbr/${prefix}_base.png", LoadType.FROM_ASSETS)
+        }.getOrNull()
+        val loadedNormal = runCatching {
+            TextureResource.load("pbr/${prefix}_normal.png", LoadType.FROM_ASSETS)
+        }.getOrNull()
+        val loadedRoughness = runCatching {
+            TextureResource.load("pbr/${prefix}_roughness.png", LoadType.FROM_ASSETS)
+        }.getOrNull()
+
+        if (loadedBase != null) {
+            ownedStaticTextures.add(loadedBase)
+            mat.setBaseColor(Color4(1.0f, 1.0f, 1.0f, 1.0f))
+            mat.setBaseColorTexture(loadedBase)
+        }
+        if (loadedNormal != null) {
+            ownedStaticTextures.add(loadedNormal)
+            mat.setNormalTexture(loadedNormal)
+        }
+        if (loadedRoughness != null) {
+            ownedStaticTextures.add(loadedRoughness)
+            mat.setRoughness(1.0f)
+            mat.setRoughnessTexture(loadedRoughness)
+        }
+    }
+
     private fun createBatchedMeshResource(batch: BatchedStaticBoxMesh, meshName: String): MeshResource {
         val descriptor = RawMeshDescriptorBuilder().use { builder ->
             builder
@@ -1674,6 +1709,8 @@ class SunMao3DScene(
         ownedStaticMeshes.clear()
         ownedStaticMaterials.forEach { runCatching { it.close() } }
         ownedStaticMaterials.clear()
+        ownedStaticTextures.forEach { runCatching { it.close() } }
+        ownedStaticTextures.clear()
         activeTypeMaterials.values.forEach { it.close() }
         activeTypeMaterials.clear()
         idleTypeMaterials.values.forEach { it.close() }

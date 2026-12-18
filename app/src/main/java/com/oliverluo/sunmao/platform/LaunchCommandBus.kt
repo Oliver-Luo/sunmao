@@ -28,10 +28,15 @@ data class LaunchCommand(
     val clearSave: Boolean = false,
     val demo: String? = null,
     val sunmaoCmd: String? = null,
+    val hideHud: Boolean = false,
     val sequence: Long = 0L,
 )
 
 object LaunchCommandBus {
+    @Volatile
+    var hideHudFlag: Boolean = false
+        private set
+
     @Volatile
     private var pendingCommand: LaunchCommand? = null
 
@@ -51,8 +56,10 @@ object LaunchCommandBus {
         val clearSave = intent.getBooleanExtra("clear_save", false)
         val demo = intent.getStringExtra("demo")?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
         val sunmaoCmd = intent.getStringExtra("sunmao_cmd")?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        val hideHud = intent.getBooleanExtra("hide_hud", false)
+        hideHudFlag = hideHud
 
-        if (roadshow == null && blueprint == null && !unlockAll && !clearSave && demo == null && sunmaoCmd == null) {
+        if (roadshow == null && blueprint == null && !unlockAll && !clearSave && demo == null && sunmaoCmd == null && !hideHud) {
             return
         }
         val cmd = LaunchCommand(
@@ -62,6 +69,7 @@ object LaunchCommandBus {
             clearSave = clearSave,
             demo = demo,
             sunmaoCmd = sunmaoCmd,
+            hideHud = hideHud,
             sequence = ++seq,
         )
         pendingCommand = cmd

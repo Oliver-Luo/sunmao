@@ -29,13 +29,13 @@ app:
       cover: "assets/demo-cover.png"
 
 version:
-  name: "5.0.0"
-  notes: "v5.0.0 正式版：上线全新清爽三卡实时榫卯默认首屏（时钟 → 噪点图 → 万花筒直驱空间壁画），Dock 支持一键切换「八卡DAG」与「折叠鲁班锁」；升级六柱鲁班锁 X→Z→Y 三阶段机械收榫与零遮挡展台黄铜铭牌、因果光波与角色差异化卡片、统一木琴音画频点、高对比 64×64 万花筒 LUT 与离线 Markdown/JSON 导出；附 EXTENDING.md 二次开发指南，43/43 JVM 单测全绿。"
+  name: "6.0.0"
+  notes: "v6.0.0 正式版：为胡桃木束铜展台与六柱鲁班锁全面升级 5 组 512×512 实木与拉丝黄铜 PBR 纹理套装（美国黑胡桃、花梨、桧木、梨木与拉丝黄铜法线/粗糙度贴图），木纹与金属质感自然真实并附带完整资源释放与兜底；同时保留清爽三卡首屏、八卡双流 DAG、X→Z→Y 三阶段机械收榫与 43/43 JVM 单测全绿。"
   review_notes: "30 秒体验路径：1) 启动直接进入清爽三卡实时榫卯默认首屏（时钟 → 噪点图 → 万花筒实时驱动右上墙面壁画，轻点卡面可实时换纹样）；2) 点底栏「折叠鲁班锁」观看三阶段机械收榫并在折叠态持续驱动壁画（可点「存为鲁班块」复用）；3) 点底栏「八卡DAG」展开完整八卡双流图谱；4) 点「工具箱」一键体验「个人预算仪」（可改账单数值联动表盘/小票/木琴）、「番茄专注台」或 12 套学徒图谱。原生 PICO Spatial SDK 6.3.4 构建，43/43 JVM 单测全绿，纯离线运行，无需任何敏感权限。"
 
 build:
   repo_url: "https://github.com/Oliver-Luo/sunmao"
-  repo_visibility: "private"
+  repo_visibility: "public"
   tech_stack: "android_spatial"
   ai_tool: "custom"
   ai_model: "Gemini"
